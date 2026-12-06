@@ -1,8 +1,13 @@
-"""Временные окна и десять признаков. Ответственный: Кохан Илья.
+"""Окна по десять секунд для пар (клиент, базовый домен)."""
 
-Заготовка. Контракт: docs/contract.md. Реализация отсутствует.
-"""
+from .contracts import Query, Window
 
 
-def build_features(records: list[dict], config: dict) -> list[dict]:
-    raise NotImplementedError("build_features: требуется реализация по ТЗ версии 2.1")
+class WindowBuffer:
+    def add(self, query: Query) -> None:
+        """Учесть один запрос после advance(query.elapsed)."""
+        raise NotImplementedError("Блок признаков ещё в разработке")
+
+    def advance(self, elapsed: float) -> list[Window]:
+        """Забрать все завершённые непустые окна ровно один раз."""
+        raise NotImplementedError("Блок признаков ещё в разработке")

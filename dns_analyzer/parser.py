@@ -1,8 +1,10 @@
-"""Чтение PCAP и DNS-полей. Ответственный: Динда Степан.
+"""Пассивный источник запросов и сигналов времени. См. docs/contract.md."""
 
-Заготовка. Контракт: docs/contract.md. Реализация отсутствует.
-"""
+from collections.abc import Iterator
+
+from .contracts import Query, Tick
 
 
-def parse_pcap(path: str) -> dict:
-    raise NotImplementedError("parse_pcap: требуется реализация по ТЗ версии 2.1")
+def capture(interface: str) -> Iterator[Query | Tick]:
+    """Источник освобождает интерфейс при закрытии генератора."""
+    raise NotImplementedError("Блок захвата ещё в разработке")
