@@ -1,8 +1,10 @@
-"""Загрузка персептрона и классификация окон. Ответственный: Крутов Кирилл.
+"""Адаптер нейросети. Способ получения модели выбирает владелец блока."""
 
-Заготовка. Контракт: docs/contract.md. Реализация отсутствует.
-"""
+from collections.abc import Callable
+
+from .contracts import FeatureVector
 
 
-def predict_model(windows: list[dict], model_path: str, threshold: float) -> list[dict]:
-    raise NotImplementedError("predict_model: требуется реализация по ТЗ версии 2.1")
+def load_scorer() -> Callable[[FeatureVector], float]:
+    """Подготовить модель один раз и вернуть функцию оценки окна."""
+    raise NotImplementedError("Нейросетевой анализатор ещё в разработке")

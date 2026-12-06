@@ -1,6 +1,10 @@
-
-# Generated local datasets and model experiments
+.venv/
+__pycache__/
+*.pyc
 data/raw/
 data/features/
 models/experiments/
 *.joblib
+*.pcap
+*.pcapng
+.env
