@@ -2,6 +2,8 @@
 
 Для первого исследования Кирилл использует [GraphTunnel](https://github.com/ggyggy666/DNS-Tunnel-Datasets/tree/e3dccb8a9481cc984592bcc6a018a376dc8e5fac) из работы [GraphTunnel: Robust DNS Tunnel Detection Based on DNS Recursive Resolution Graph](https://ieeexplore.ieee.org/document/10636232). [Манифест](graph.csv) фиксирует выбор файлов и контрольные суммы. Все записи в этом исследовании считаются изученными. Итоговый тест модели нужно собрать отдельно.
 
+[Сводка EDA](EDA.md) содержит распределения признаков, долю повторов и сверку по записям.
+
 ## Запуск из корня репозитория
 
 Python 3.12, активированное виртуальное окружение. Первый запуск скачивает около 108 МБ в data/raw. Повторный запуск проверяет локальные копии. Пакеты разбираются только с диска.
@@ -10,6 +12,7 @@ Python 3.12, активированное виртуальное окружен�
 python -m pip install -r requirements.txt -r requirements-model.txt
 python -m data.fetch_graph
 python -m data.prepare
+python -m data.eda
 python -m unittest discover -s tests -p test_data.py -v
 ```
 
