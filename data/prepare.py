@@ -98,11 +98,11 @@ def windows(frames, stats):
         yield index * 10, summarize(items)
 
 
-def main():
+def prepare(records, prefix=""):
     OUTPUT.mkdir(exist_ok=True)
-    records = sorted(manifest(), key=lambda row: row['recording'])
-    with (OUTPUT / 'windows.csv').open('w', newline='') as out, \
-            (OUTPUT / 'counts.csv').open('w', newline='') as log:
+    records = sorted(records, key=lambda row: row['recording'])
+    with (OUTPUT / f'{prefix}windows.csv').open('w', newline='') as out, \
+            (OUTPUT / f'{prefix}counts.csv').open('w', newline='') as log:
         writer = csv.writer(out)
         writer.writerow(['group_id', 'session_id', 'start', *FEATURES, 'label'])
         counts = csv.writer(log)
@@ -119,4 +119,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    prepare(manifest())
+    prepare(manifest('extra.csv'), 'extra_')

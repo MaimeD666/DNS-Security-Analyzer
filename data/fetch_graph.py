@@ -1,17 +1,18 @@
-"""Скачать только записи из манифеста GraphTunnel, сверить Git blob каждого файла."""
+"""Скачать записи GraphTunnel и CTU, сверить Git blob каждого файла."""
 
 import csv
 import hashlib
 from pathlib import Path
-from urllib.request import urlopen
+
+import requests
 
 DATA = Path(__file__).resolve().parent
 REV = 'e3dccb8a9481cc984592bcc6a018a376dc8e5fac'
 URL = f'https://raw.githubusercontent.com/ggyggy666/DNS-Tunnel-Datasets/{REV}/'
 
 
-def manifest():
-    with (DATA / 'graph.csv').open() as stream:
+def manifest(filename='graph.csv'):
+    with (DATA / filename).open() as stream:
         return list(csv.DictReader(stream))
 
 
@@ -21,8 +22,10 @@ def verified_path(row, download=False):
         content = path.read_bytes()
     elif download:
         print('Загрузка', row['path'], flush=True)
-        with urlopen(URL + row['path'], timeout=60) as response:
-            content = response.read()
+        base = 'https://mcfp.felk.cvut.cz/publicDatasets/' if row['path'].startswith('CTU-') else URL
+        response = requests.get(base + row['path'], timeout=60)
+        response.raise_for_status()
+        content = response.content
     else:
         raise FileNotFoundError(f'{path} отсутствует. Запустите python -m data.fetch_graph')
     header = f'blob {len(content)}\0'.encode()
@@ -35,5 +38,5 @@ def verified_path(row, download=False):
 
 
 if __name__ == '__main__':
-    for record in manifest():
+    for record in manifest() + manifest('extra.csv'):
         verified_path(record, download=True)

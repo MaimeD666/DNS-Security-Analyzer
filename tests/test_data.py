@@ -50,9 +50,20 @@ class DataTests(unittest.TestCase):
                 split_name(invalid)
 
     def test_no_duplicate_files_or_mixed_labels(self):
-        rows = manifest()
+        rows = manifest() + manifest('extra.csv')
         self.assertEqual(len({r['git_blob'] for r in rows}), len(rows))
         for group in {r['group_id'] for r in rows}:
             labels = {r['label'] for r in rows if r['group_id'] == group}
             self.assertEqual(len(labels), 1)
         self.assertEqual({r['label'] for r in rows if r['group_id'] == 'wildcard'}, {''})
+
+    def test_splits_are_disjoint_and_complete(self):
+        from models.dataset import GROUPS
+        groups = [g for split in GROUPS.values() for g in split]
+        self.assertEqual(len(groups), len(set(groups)))
+        rows = manifest() + manifest('extra.csv')
+        self.assertEqual(set(groups), {r['group_id'] for r in rows if r['label']})
+        for split in GROUPS.values():
+            self.assertEqual({r['label'] for r in rows if r['group_id'] in split}, {'0', '1'})
+        for session in {r['recording'] for r in rows}:
+            self.assertEqual(len({r['group_id'] for r in rows if r['recording'] == session}), 1)

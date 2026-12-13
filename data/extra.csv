@@ -1,0 +1,7 @@
+group_id,recording,label,path,git_blob
+dns2tcp-txt,dns2tcp-txt,1,unkownTunnel/dns2tcp-txt.pcap,b5521750ed8df8e1c8f001c505ce90c944aef97c
+ozymandns,ozymandns,1,unkownTunnel/ozymandns.pcap,7082fcf519d208682b7c7c2dc36ef396dbd1de2e
+tcp-over-dns-TXT,tcp-over-dns-TXT,1,unkownTunnel/tcp-over-dns-TXT.pcap,f80866da33a9f4cda04f731dda4f80dcfbb3e266
+ctu6,ctu6,0,CTU-Normal-6-filtered/2013-10-21_capture-1-only-dns.pcap,32f98f937cad19a1f5e6e394d35c2d006526329e
+ctu12,ctu12,0,CTU-Normal-12/2013-12-17_capture1.only-dns.pcap,0981bb6969a646f0d8973f6a0a6ff370d103305c
+ctu4,ctu4,0,CTU-Normal-4-only-DNS/2015-03-24_capture1-only-dns.pcap,2d73cebaaa1e505e648c4ffd3ee208d5c7d69421
