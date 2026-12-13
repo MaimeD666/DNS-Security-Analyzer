@@ -1,6 +1,6 @@
 # От DNS-пакетов к таблице признаков
 
-Для первого исследования Кирилл использует [GraphTunnel](https://github.com/ggyggy666/DNS-Tunnel-Datasets/tree/e3dccb8a9481cc984592bcc6a018a376dc8e5fac) из работы [GraphTunnel: Robust DNS Tunnel Detection Based on DNS Recursive Resolution Graph](https://ieeexplore.ieee.org/document/10636232). [Манифест](graph.csv) фиксирует выбор файлов и контрольные суммы. Все записи в этом исследовании считаются изученными. Итоговый тест модели нужно собрать отдельно.
+Для первого исследования Кирилл использует [GraphTunnel](https://github.com/ggyggy666/DNS-Tunnel-Datasets/tree/e3dccb8a9481cc984592bcc6a018a376dc8e5fac) из работы [GraphTunnel: Robust DNS Tunnel Detection Based on DNS Recursive Resolution Graph](https://ieeexplore.ieee.org/document/10636232). [Манифест](graph.csv) фиксирует выбор файлов и контрольные суммы. Все записи в этом исследовании считаются изученными. Для итогового контроля использованы отдельные записи из extra.csv.
 
 [Сводка EDA](EDA.md) содержит распределения признаков, долю повторов и сверку по записям.
 
@@ -30,7 +30,7 @@ python -m unittest discover -s tests -p test_data.py -v
 
 ## Дополнительные записи и разделение для М2
 
-Команда загрузки также читает [extra.csv](extra.csv). Полный набор занимает около 143 МБ. Команда подготовки записывает дополнительные окна в extra_windows.csv, статистику в extra_counts.csv. Исходные адреса клиентов и имена остаются в локальных PCAP. Публикуем только манифесты, агрегаты и скрипты.
+Команда загрузки также читает [extra.csv](extra.csv). Команда подготовки записывает дополнительные окна в extra_windows.csv, статистику в extra_counts.csv. Исходные адреса клиентов и имена остаются в локальных PCAP. Публикуем только манифесты, агрегаты и скрипты.
 
 Метка 0 у CTU взята из каталога [Stratosphere Laboratory, Normal Captures](https://www.stratosphereips.org/datasets-normal/). Используем только отфильтрованные DNS-записи. Три новых положительных записи взяты из каталога unkownTunnel (написание авторов GraphTunnel). Суммы в манифесте CTU вычислены при первой загрузке по тому же формату Git blob.
 

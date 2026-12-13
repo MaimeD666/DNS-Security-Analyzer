@@ -46,10 +46,14 @@ def _read_model(path):
 
 def load_scorer() -> Callable[[FeatureVector], float]:
     """Прочитать и проверить параметры один раз. Ошибки передаются контроллеру."""
+    return _load_path(MODEL_PATH)
+
+
+def _load_path(path: Path) -> Callable[[FeatureVector], float]:
     try:
-        mean, scale, layers = _read_model(MODEL_PATH)
+        mean, scale, layers = _read_model(path)
     except (OSError, KeyError, TypeError, ValueError, OverflowError) as error:
-        raise RuntimeError(f'Не удалось загрузить модель {MODEL_PATH.name}: {error}') from error
+        raise RuntimeError(f'Не удалось загрузить модель {path.name}: {error}') from error
 
     def score(features: FeatureVector) -> float:
         values = [(x - m) / s for x, m, s in zip(transform(features), mean, scale)]

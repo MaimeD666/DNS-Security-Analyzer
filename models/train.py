@@ -2,6 +2,8 @@
 
 import json
 from collections import Counter
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
@@ -11,7 +13,7 @@ from sklearn.preprocessing import StandardScaler
 from threadpoolctl import threadpool_limits
 
 from dns_analyzer.contracts import FeatureVector
-from dns_analyzer.model import FEATURES, MODEL_PATH, transform, load_scorer
+from dns_analyzer.model import FEATURES, MODEL_PATH, transform, _load_path
 from models.dataset import read_split
 
 
@@ -63,10 +65,14 @@ def train():
             best_score, best = result, net
 
     content = json.dumps(parameters(best, scaler), allow_nan=False, indent=2) + '\n'
-    MODEL_PATH.write_text(content, encoding='utf-8')
-    scorer = load_scorer()
-    predictions = [scorer(FeatureVector(*v)) for v in raw]
-    np.testing.assert_allclose(predictions, best.predict_proba(vx)[:, 1], atol=1e-12, rtol=0)
+    # Сначала проверить экспорт. При сбое рабочая модель останется прежней.
+    with TemporaryDirectory(dir=MODEL_PATH.parent) as tmp:
+        candidate = Path(tmp) / MODEL_PATH.name
+        candidate.write_text(content, encoding='utf-8')
+        scorer = _load_path(candidate)
+        predictions = [scorer(FeatureVector(*v)) for v in raw]
+        np.testing.assert_allclose(predictions, best.predict_proba(vx)[:, 1], atol=1e-12, rtol=0)
+        candidate.replace(MODEL_PATH)
     print(f'{MODEL_PATH.name}: alpha={best.alpha}, проверено {len(raw)} оценок')
 
 
