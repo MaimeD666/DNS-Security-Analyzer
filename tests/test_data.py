@@ -67,3 +67,20 @@ class DataTests(unittest.TestCase):
             self.assertEqual({r['label'] for r in rows if r['group_id'] in split}, {'0', '1'})
         for session in {r['recording'] for r in rows}:
             self.assertEqual(len({r['group_id'] for r in rows if r['recording'] == session}), 1)
+
+    def test_replay_fixture(self):
+        import json
+        from data.fetch_graph import DATA
+        from data.prepare import summarize
+        from dns_analyzer.model import load_scorer
+        events = [json.loads(line) for line in (DATA / 'demo.jsonl').read_text().splitlines()]
+        scorer = load_scorer()
+        questions, decisions = [], []
+        for event in events:
+            if 'client_ip' in event:
+                questions.append((event['subdomain'], event['qtype']))
+            else:
+                decisions.append((event['elapsed'], len(questions), scorer(summarize(questions)) >= 0.5))
+                questions.clear()
+        self.assertEqual(decisions, [(10, 3, False), (20, 3, True)])
+        self.assertFalse(questions)
