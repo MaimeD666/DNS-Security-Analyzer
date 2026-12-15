@@ -1,3 +1,4 @@
+import json
 import struct
 import unittest
 from pathlib import Path
@@ -94,6 +95,33 @@ class SimulatorTest(unittest.TestCase):
         with patch.object(Path, "open") as opener:
             self.assertEqual(list(replay(stop)), [])
             opener.assert_not_called()
+
+    def test_replay_reports_invalid_json_line(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "broken.jsonl"
+            path.write_text('{"elapsed": 0}\n{"elapsed":\n', encoding="utf-8")
+
+            with patch("simulator.replay._FIXTURE", path):
+                with self.assertRaisesRegex(ValueError, r"^broken\.jsonl:2: ") as error:
+                    list(replay(Event()))
+
+        self.assertIsInstance(error.exception.__cause__, json.JSONDecodeError)
+
+    def test_replay_reports_query_missing_required_field(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "incomplete.jsonl"
+            path.write_text(
+                '{"elapsed": 0}\n'
+                '{"elapsed": 0, "client_ip": "192.0.2.10", '
+                '"base_domain": "example.test", "subdomain": "aa"}\n',
+                encoding="utf-8",
+            )
+
+            with patch("simulator.replay._FIXTURE", path):
+                with self.assertRaisesRegex(
+                    ValueError, r"^incomplete\.jsonl:2: Неверные поля Query"
+                ):
+                    list(replay(Event()))
 
     def test_replay_rejects_decreasing_time(self):
         with TemporaryDirectory() as directory:
