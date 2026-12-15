@@ -136,6 +136,37 @@ class WebApiTests(TestCase):
 
         self.assert_snapshot(self.client.get("/api/state"), expected)
 
+    def test_start_replay_after_live_error_clears_previous_session(self):
+        self.assert_snapshot(
+            self.client.post("/api/start", json={"source": "live"}),
+            empty_snapshot("running", "live"),
+        )
+
+        # Подставной контроллер имитирует сбой фонового захвата после первого окна.
+        failed_snapshot = {
+            "state": "error",
+            "source": "live",
+            "error": "Интерфейс недоступен.",
+            "queries": 4,
+            "windows": 1,
+            "alerts": 1,
+            "results": [{
+                "start": 0,
+                "end": 10,
+                "client_ip": "192.0.2.10",
+                "base_domain": "example.test",
+                "query_count": 3,
+                "score": 0.5,
+                "suspicious": True,
+            }],
+        }
+        self.controller.state = deepcopy(failed_snapshot)
+        self.assert_snapshot(self.client.get("/api/state"), failed_snapshot)
+
+        expected = empty_snapshot("running", "replay")
+        self.assert_snapshot(self.client.post("/api/start", json={"source": "replay"}), expected)
+        self.assert_snapshot(self.client.get("/api/state"), expected)
+
     def test_lifespan_stops_active_session(self):
         controller = StubController()
         with TestClient(create_app(controller)) as client:
