@@ -5,3 +5,7 @@ tcp-over-dns-TXT,tcp-over-dns-TXT,1,unkownTunnel/tcp-over-dns-TXT.pcap,f80866da3
 ctu6,ctu6,0,CTU-Normal-6-filtered/2013-10-21_capture-1-only-dns.pcap,32f98f937cad19a1f5e6e394d35c2d006526329e
 ctu12,ctu12,0,CTU-Normal-12/2013-12-17_capture1.only-dns.pcap,0981bb6969a646f0d8973f6a0a6ff370d103305c
 ctu4,ctu4,0,CTU-Normal-4-only-DNS/2015-03-24_capture1-only-dns.pcap,2d73cebaaa1e505e648c4ffd3ee208d5c7d69421
+CTU-13,CTU-13,0,CTU-Normal-13/2017-07-03_capture-win2.pcap,21dccadb802eb407e78e2209bd2f0be68c1221a6
+CTU-32,CTU-32,0,CTU-Normal-32/2017-05-02_normal.only-dns.pcap,7a8535edace1b85eda468be2e334c34b56bd4f98
+CS,CS,1,unkownTunnel/cobalstrike.pcap,5ddb1da1ff6238ec81a8902319fe48f965812241
+Android,Android,1,crossEndPoint/AndIodine-TXT.pcap,835e165e79abcd90edac4ec1f997b2865f6380ec

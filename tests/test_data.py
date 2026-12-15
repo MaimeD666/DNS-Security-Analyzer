@@ -84,3 +84,22 @@ class DataTests(unittest.TestCase):
                 questions.clear()
         self.assertEqual(decisions, [(10, 3, False), (20, 3, True)])
         self.assertFalse(questions)
+
+    def test_linux_cooked_capture(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        import dpkt
+        from data.prepare import packets
+
+        ethernet = frame()
+        cooked = bytes(14) + ethernet[12:]
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'test.pcap'
+            with path.open('wb') as stream:
+                writer = dpkt.pcap.Writer(stream, linktype=dpkt.pcap.DLT_LINUX_SLL)
+                writer.writepkt(cooked, ts=1)
+            with patch('data.prepare.verified_path', return_value=path):
+                [(timestamp, decoded)] = packets([{}])
+        self.assertEqual(timestamp, 1)
+        self.assertEqual(question(decoded), question(ethernet))

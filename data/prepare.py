@@ -1,4 +1,4 @@
-"""Офлайн-подготовка GraphTunnel по контракту десятисекундных окон."""
+"""Офлайн-подготовка GraphTunnel и CTU по контракту десятисекундных окон."""
 
 import csv
 import re
@@ -53,9 +53,17 @@ def packets(rows):
         path = verified_path(row)
         with path.open('rb') as stream:
             reader = dpkt.pcap.UniversalReader(stream)
-            if reader.datalink() != dpkt.pcap.DLT_EN10MB:
-                raise ValueError(f'Ожидался Ethernet в {path}')
-            yield from reader
+            if reader.datalink() == dpkt.pcap.DLT_EN10MB:
+                yield from reader
+            elif reader.datalink() == dpkt.pcap.DLT_LINUX_SLL:
+                # В SLL v1 поле EtherType начинается со смещения 14.
+                # Для общего разбора заменяем первые 14 байт двумя нулевыми MAC.
+                for timestamp, frame in reader:
+                    if len(frame) < 16:
+                        raise ValueError(f'Неполный заголовок SLL в {path}')
+                    yield timestamp, bytes(12) + frame[14:]
+            else:
+                raise ValueError(f'Неизвестный тип канального уровня в {path}')
 
 
 def summarize(questions):

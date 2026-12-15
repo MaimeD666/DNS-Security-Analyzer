@@ -44,3 +44,29 @@ class ModelTests(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         model.load_scorer()
                 self.assertLess(scorer(EXPECTED_WINDOW.features), 0.5)
+
+    def test_nonfinite_weights_rejected_at_load(self):
+        for value in (math.inf, -math.inf, math.nan):
+            with self.subTest(value=value):
+                data = json.loads(model.MODEL_PATH.read_text())
+                data['layers'][0]['weights'][0][0] = value
+                self.assert_invalid_model(data, 'Некорректные параметры сети')
+
+    def test_hidden_layer_width_rejected_at_load(self):
+        data = json.loads(model.MODEL_PATH.read_text())
+        # Удаляем нейрон вместе со смещением и исходящими связями.
+        # Матрицы всё ещё согласованы между собой, но ширина уже 15 вместо 16.
+        first, second, _ = data['layers']
+        first['weights'].pop()
+        first['bias'].pop()
+        for row in second['weights']:
+            row.pop()
+        self.assert_invalid_model(data, 'Неверная размерность параметров')
+
+    def assert_invalid_model(self, data, message):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'invalid.json'
+            path.write_text(json.dumps(data), encoding='utf-8')
+            with patch.object(model, 'MODEL_PATH', path):
+                with self.assertRaisesRegex(RuntimeError, message):
+                    model.load_scorer()

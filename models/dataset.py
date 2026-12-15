@@ -4,6 +4,7 @@ import csv
 from collections import defaultdict
 from dataclasses import astuple
 from itertools import product
+from random import Random
 
 from data.fetch_graph import manifest
 from data.prepare import FEATURES, OUTPUT, summarize
@@ -11,6 +12,7 @@ from data.prepare import FEATURES, OUTPUT, summarize
 GROUPS = {
     'train': {'normal', 'ctu6', 'dns-shell', 'iodine', 'dnspot', 'tuns'},
     'validation': {'ctu12', 'dnscat2'},
+    'additional': {'CTU-13', 'CTU-32', 'CS', 'Android'},
     'test': {'ctu4', 'dns2tcp-txt', 'ozymandns', 'tcp-over-dns-TXT'},
 }
 
@@ -23,6 +25,23 @@ def demo_vectors():
             [(1,), (1, 1, 1, 16), (16,)]):
         items = [(names[i % len(names)], types[i % len(types)]) for i in range(n)]
         yield astuple(summarize(items))
+
+
+def background_vectors(seed, size):
+    """Имитировать парные A/AAAA и повторные запросы к обычным сервисам."""
+    rng = Random(seed)
+    for _ in range(size):
+        if rng.random() < 0.5:
+            distinct = rng.randint(2, 95)
+            lengths = [rng.randint(10, 58) for _ in range(distinct)] * 2
+            repeats = rng.randrange(1 + distinct // 3)
+        else:
+            distinct = rng.randint(1, 7)
+            lengths = [rng.randint(4, 21) for _ in range(distinct)]
+            repeats = rng.randrange(1, 26)
+        lengths.extend(rng.choices(lengths, k=repeats))
+        n = len(lengths)
+        yield n, distinct / n, sum(lengths) / n, 0.0
 
 
 def read_split(part):
@@ -46,4 +65,7 @@ def read_split(part):
     sessions = {k: (int(sources[k]['label']), v) for k, v in values.items()}
     if part == 'train':
         sessions['synthetic-live'] = (0, sorted(set(demo_vectors())))
+        sessions['synthetic-background'] = (0, list(background_vectors(170, 1200)))
+    elif part == 'validation':
+        sessions['synthetic-background'] = (0, list(background_vectors(915, 400)))
     return sessions

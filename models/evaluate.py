@@ -25,29 +25,12 @@ def counts(rows, label, scorer):
     return result
 
 
-def main():
-    scorer = load_scorer()
-    digest = hashlib.sha256(MODEL_PATH.read_bytes()).hexdigest()
-    print('# М2. Проверка при пороге 0.5\n')
-    print(f'SHA-256 файла mlp.json — `{digest}`.\n')
-    print('Источники и состав групп описаны в [манифестах и плане разделения](../data/README.md). '
-          'Синтетические окна указаны отдельно от записей.\n')
-    print('| Набор | Сеансов 0 | Окон 0 | Сеансов 1 | Окон 1 | Искусственных окон 0 |')
-    print('|---|---:|---:|---:|---:|---:|')
-    for split in ('train', 'validation', 'test'):
-        sessions = read_split(split)
-        _, synthetic = sessions.pop('synthetic-live', (0, []))
-        data = []
-        for label in [0, 1]:
-            sizes = [len(v) for y, v in sessions.values() if y == label]
-            data.extend([len(sizes), sum(sizes)])
-        print(f'| {split} |', ' | '.join(map(str, data)), f'| {len(synthetic)} |')
-
-    print('\n## Контрольные записи\n')
+def report(title, sessions, scorer):
+    print(f'\n## {title}\n')
     print('| Запись | Окон | TP | FP | TN | FN |')
     print('|---|---:|---:|---:|---:|---:|')
     total = Counter()
-    for name, (label, rows) in read_split('test').items():
+    for name, (label, rows) in sessions.items():
         result = counts(rows, label, scorer)
         total.update(result)
         print(f"| {name} | {len(rows)} | {result['TP']} | {result['FP']} | "
@@ -58,6 +41,30 @@ def main():
     print(f'- Recall — {percent(tp, tp + fn)}')
     print(f'- F1 — {percent(2 * tp, 2 * tp + fp + fn)}')
     print(f'- Доля ложных тревог среди обычных окон — {percent(fp, fp + tn)}')
+
+
+def main():
+    scorer = load_scorer()
+    digest = hashlib.sha256(MODEL_PATH.read_bytes()).hexdigest()
+    print('# М2. Проверка V2 при пороге 0.5\n')
+    print(f'SHA-256 файла mlp.json — `{digest}`.\n')
+    print('Источники и состав групп описаны в [манифестах и плане разделения](../data/README.md). '
+          'Синтетические окна указаны отдельно от записей.\n')
+    print('| Набор | Сеансов 0 | Окон 0 | Сеансов 1 | Окон 1 | Искусственных окон 0 |')
+    print('|---|---:|---:|---:|---:|---:|')
+    splits = {part: read_split(part) for part in ('train', 'validation', 'test', 'additional')}
+    for split, sessions in splits.items():
+        synthetic = sum(len(rows) for name, (_, rows) in sessions.items()
+                        if name.startswith('synthetic-'))
+        data = []
+        for label in [0, 1]:
+            sizes = [len(v) for name, (y, v) in sessions.items()
+                     if y == label and not name.startswith('synthetic-')]
+            data.extend([len(sizes), sum(sizes)])
+        print(f'| {split} |', ' | '.join(map(str, data)), f'| {synthetic} |')
+
+    report('Исходный контроль', splits['test'], scorer)
+    report('Дополнительный контроль', splits['additional'], scorer)
     with (OUTPUT / 'windows.csv').open() as stream:
         wildcard = [tuple(float(r[k]) for k in FEATURES) for r in csv.DictReader(stream)
                     if r['session_id'] == 'wildcard']
