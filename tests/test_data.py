@@ -68,22 +68,54 @@ class DataTests(unittest.TestCase):
         for session in {r['recording'] for r in rows}:
             self.assertEqual(len({r['group_id'] for r in rows if r['recording'] == session}), 1)
 
-    def test_replay_fixture(self):
+    def replay_windows(self):
+        """Прочитать два окна демонстрации без ожидания и сетевого доступа."""
         import json
         from data.fetch_graph import DATA
         from data.prepare import summarize
-        from dns_analyzer.model import load_scorer
-        events = [json.loads(line) for line in (DATA / 'demo.jsonl').read_text().splitlines()]
-        scorer = load_scorer()
-        questions, decisions = [], []
-        for event in events:
-            if 'client_ip' in event:
-                questions.append((event['subdomain'], event['qtype']))
-            else:
-                decisions.append((event['elapsed'], len(questions), scorer(summarize(questions)) >= 0.5))
+        from dns_analyzer.contracts import Query, Window
+
+        fixture = DATA / 'demo.jsonl'
+        simulator = DATA.parent / 'simulator' / 'fixtures' / 'demo.jsonl'
+        if simulator.exists():
+            self.assertEqual(simulator.read_bytes(), fixture.read_bytes())
+
+        start = 0
+        questions, result = [], []
+        for line in fixture.read_text(encoding='utf-8').splitlines():
+            event = json.loads(line)
+            if event.keys() == {'elapsed'}:
+                self.assertEqual(event['elapsed'], start + 10)
+                self.assertTrue(questions)
+                result.append(Window(start, start + 10, EXPECTED_WINDOW.client_ip,
+                                     EXPECTED_WINDOW.base_domain, summarize(questions)))
                 questions.clear()
-        self.assertEqual(decisions, [(10, 3, False), (20, 3, True)])
+                start += 10
+            else:
+                query = Query(**event)
+                self.assertTrue(start <= query.elapsed < start + 10)
+                self.assertEqual(query.client_ip, EXPECTED_WINDOW.client_ip)
+                self.assertEqual(query.base_domain, EXPECTED_WINDOW.base_domain)
+                questions.append((query.subdomain, query.qtype))
         self.assertFalse(questions)
+        return result
+
+    def test_replay_features(self):
+        from dns_analyzer.contracts import FeatureVector, Window
+
+        self.assertEqual(self.replay_windows(), [
+            EXPECTED_WINDOW,
+            Window(10, 20, '192.0.2.10', 'example.test', FeatureVector(3, 1, 10, 0)),
+        ])
+
+    def test_replay_fixture(self):
+        from dns_analyzer.model import load_scorer
+
+        scorer = load_scorer()
+        completed = self.replay_windows()
+        decisions = [scorer(window.features) >= 0.5 for window in completed]
+        self.assertEqual(decisions, [False, True])
+        self.assertEqual(sum(window.features.query_count for window in completed), 6)
 
     def test_linux_cooked_capture(self):
         from pathlib import Path
