@@ -1,0 +1,51 @@
+name: dns-security-analyzer
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile
+    command: python -m uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1
+    environment:
+      DNS_INTERFACE: eth0
+      DNS_SERVER: 172.30.53.53
+    networks:
+      dns_lab:
+        ipv4_address: 172.30.53.10
+    ports:
+      - "127.0.0.1:8000:8000"
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_RAW
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      - dns
+
+  dns:
+    image: coredns/coredns:1.15.0@sha256:0a9d8c8ddf34347eb59aad9a8784f0710de88d6d112726d11d271f9bc6daca26
+    command: ["-conf", "/etc/coredns/Corefile"]
+    volumes:
+      - ./infrastructure/Corefile:/etc/coredns/Corefile:ro
+    networks:
+      dns_lab:
+        ipv4_address: 172.30.53.53
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+
+networks:
+  dns_lab:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.53.0/24
