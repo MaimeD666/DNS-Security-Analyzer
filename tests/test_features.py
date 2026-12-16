@@ -39,6 +39,21 @@ class WindowBufferTest(unittest.TestCase):
         ])
         self.assertEqual(buffer.advance(40.0), [])
 
+    def test_stop_after_query_at_window_boundary(self):
+        buffer = WindowBuffer()
+        boundary = Query(10.0, "192.0.2.10", "example.test", "aa", 1)
+        queries = 0
+        windows = []
+
+        for query in (*EVENTS[:-1], boundary):
+            windows.extend(buffer.advance(query.elapsed))
+            buffer.add(query)
+            queries += 1
+
+        self.assertEqual(queries, 4)
+        self.assertEqual(windows, [EXPECTED_WINDOW])
+        self.assertEqual(buffer.advance(boundary.elapsed), [])
+
     def test_multiple_completed_intervals_are_sorted_by_start(self):
         buffer = WindowBuffer()
         for elapsed in (0.0, 8.0, 20.0):
