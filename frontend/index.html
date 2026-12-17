@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DNS Security Analyzer</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 16px/1.5 system-ui, sans-serif;
+      color: #141414;
+      background: #f6f6f6;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none; }
+    body { margin: 0; }
+
+    main {
+      width: min(1120px, calc(100% - 48px));
+      margin: 40px auto;
+    }
+
+    .page-header {
+      padding-bottom: 16px;
+      border-bottom: 2px solid #141414;
+    }
+
+    h1 { margin: 0; font-size: 1.875rem; letter-spacing: -.03em; line-height: 1.15; }
+    h2 { margin: 0; font-size: 1.15rem; }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border: 1px solid #9a9a9a;
+      border-radius: 4px;
+      background: #fff;
+      font-size: .8rem;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+
+    .badge[data-state="error"], .badge-alert {
+      border-color: #141414;
+      background: #141414;
+      color: #fff;
+    }
+
+    .session-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-block: 14px;
+      border-bottom: 1px solid #d5d5d5;
+    }
+
+    .source-control { display: flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; }
+    .source-control[hidden] { display: none; }
+    .actions { display: flex; gap: 8px; }
+
+    button, select {
+      min-height: 44px;
+      padding: 7px 14px;
+      border: 1px solid #858585;
+      border-radius: 4px;
+      background: #fff;
+      color: #141414;
+      font: inherit;
+    }
+
+    select { min-width: 106px; }
+    button { min-width: 70px; cursor: pointer; font-weight: 650; }
+    #start:not(:disabled) { border-color: #141414; background: #141414; color: #fff; }
+    #start:not(:disabled):hover { background: #383838; }
+    #stop:not(:disabled):hover { background: #eee; }
+    :is(button, select):disabled { border-color: #d3d3d3; background: #f5f5f5; color: #656565; cursor: default; }
+    :focus-visible { outline: 2px solid #141414; outline-offset: 3px; }
+
+    .results-section { margin-top: 26px; }
+
+    .results-heading, .results-context {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 4px 16px;
+    }
+
+    .results-heading p, .results-context p { margin: 0; }
+    .alert-total { color: #525252; font-size: .9rem; }
+    .alert-total strong { color: #141414; font-weight: 700; }
+    .results-context {
+      justify-content: space-between;
+      margin-block: 6px 12px;
+      color: #525252;
+      font-size: .875rem;
+    }
+    .alert-total, .session-metrics, .numerical { font-variant-numeric: tabular-nums; }
+
+    .message {
+      margin: 14px 0 0;
+      padding: 10px 16px;
+      border: 1px solid #b0b0b0;
+      border-left: 4px solid #141414;
+      border-radius: 4px;
+      background: #fff;
+      overflow-wrap: anywhere;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      border: 1px solid #d5d5d5;
+      border-radius: 6px;
+      background: #fff;
+    }
+    table { width: 100%; min-width: 680px; border-collapse: collapse; }
+    th, td { padding: 11px 16px; text-align: left; }
+    th { background: #f3f3f3; color: #454545; font-size: .8rem; font-weight: 650; }
+    td { border-top: 1px solid #ddd; font-size: .9rem; }
+    .numerical { text-align: right; white-space: nowrap; }
+    td.technical { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+    td.domain { min-width: 138px; }
+    .empty { color: #555; text-align: center; padding-block: 36px; }
+
+    @media (max-width: 640px) {
+      main { width: calc(100% - 32px); margin-block: 24px; }
+      .page-header { padding-bottom: 12px; }
+      .session-controls { gap: 8px 12px; }
+      .results-section { margin-top: 20px; }
+      th, td { padding-inline: 12px; }
+    }
+
+    @media (max-width: 420px) {
+      .source-control { flex-basis: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <h1>DNS Security Analyzer</h1>
+    </header>
+
+    <form class="session-controls" id="controls" aria-label="Управление сеансом">
+      <label class="source-control" id="source-control" for="source">Источник для запуска
+        <select id="source" name="source" disabled>
+          <option value="live">LIVE</option>
+          <option value="replay">REPLAY</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button type="submit" id="start" disabled>Start</button>
+        <button type="button" id="stop" disabled>Stop</button>
+      </div>
+      <span class="badge" id="state" role="status">Подключение…</span>
+    </form>
+
+    <p class="message" id="session-error" role="alert" hidden></p>
+    <p class="message" id="connection-error" role="alert" hidden></p>
+    <p class="message" id="command-error" role="alert" hidden></p>
+    <noscript><p class="message">Для управления сеансом включите JavaScript.</p></noscript>
+
+    <section class="results-section" aria-labelledby="results-heading">
+      <div class="results-heading">
+        <h2 id="results-heading">Последние результаты</h2>
+        <p class="alert-total"><strong id="alerts">— тревог</strong> за сеанс</p>
+      </div>
+      <div class="results-context">
+        <p class="session-metrics"><span id="queries">— запросов</span> · <span id="windows">— окон</span></p>
+        <p id="score-threshold">Порог ALERT — 0,5 до округления</p>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="results-heading">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Вердикт</th>
+              <th scope="col">IP клиента</th>
+              <th scope="col">Базовый домен</th>
+              <th scope="col">Период (с)</th>
+              <th scope="col" class="numerical">Запросы</th>
+              <th scope="col" class="numerical" aria-describedby="score-threshold">Оценка</th>
+            </tr>
+          </thead>
+          <tbody id="results">
+            <tr><td class="empty" colspan="6">Ожидаем данные…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const form = document.getElementById("controls");
+    const sourceControl = document.getElementById("source-control");
+    const source = document.getElementById("source");
+    const startButton = document.getElementById("start");
+    const stopButton = document.getElementById("stop");
+    const stateBadge = document.getElementById("state");
+    const resultsBody = document.getElementById("results");
+    const stateLabels = {
+      idle: "Ожидание",
+      running: "Сеанс запущен",
+      stopped: "Сеанс остановлен",
+      error: "Ошибка сеанса",
+    };
+    const countNouns = {
+      queries: { one: "запрос", few: "запроса", many: "запросов" },
+      windows: { one: "окно", few: "окна", many: "окон" },
+      alerts: { one: "тревога", few: "тревоги", many: "тревог" },
+    };
+    const countFormat = new Intl.NumberFormat("ru");
+    const countPlural = new Intl.PluralRules("ru");
+
+    let currentState = null;
+    let commandInProgress = false;
+    let stateRequest = null;
+    let renderedResults;
+
+    function showMessage(id, message) {
+      const element = document.getElementById(id);
+      if (element.textContent !== message) {
+        element.textContent = message;
+      }
+      element.hidden = !message;
+    }
+
+    function updateControls() {
+      const running = currentState === "running";
+      sourceControl.hidden = running;
+      startButton.disabled = source.disabled = !currentState || running || commandInProgress;
+      stopButton.disabled = !running || commandInProgress;
+    }
+
+    function renderCount(id, count) {
+      const nouns = countNouns[id];
+      const noun = nouns[countPlural.select(count)] ?? nouns.many;
+      document.getElementById(id).textContent = `${countFormat.format(count)} ${noun}`;
+    }
+
+    function renderResults(results) {
+      const signature = JSON.stringify(results);
+      if (renderedResults === signature) return;
+
+      if (results.length === 0) {
+        const row = document.createElement("tr");
+        const cell = row.insertCell();
+        cell.colSpan = 6;
+        cell.className = "empty";
+        cell.textContent = "Завершённых окон пока нет.";
+        resultsBody.replaceChildren(row);
+      } else {
+        const rows = document.createDocumentFragment();
+        for (const result of results) {
+          const row = document.createElement("tr");
+          const badge = document.createElement("span");
+          badge.className = result.suspicious ? "badge badge-alert" : "badge";
+          badge.textContent = result.suspicious ? "ALERT" : "OK";
+          row.insertCell().append(badge);
+          const ip = row.insertCell();
+          ip.className = "technical";
+          ip.textContent = result.client_ip;
+          const domain = row.insertCell();
+          domain.className = "technical domain";
+          domain.textContent = result.base_domain;
+          row.insertCell().textContent = `${result.start}–${result.end}`;
+          const queries = row.insertCell();
+          queries.className = "numerical";
+          queries.textContent = result.query_count;
+          const score = row.insertCell();
+          score.className = "numerical";
+          score.textContent = result.score.toFixed(2);
+          rows.append(row);
+        }
+        resultsBody.replaceChildren(rows);
+      }
+      renderedResults = signature;
+    }
+
+    function renderSnapshot(snapshot) {
+      if (currentState !== snapshot.state) {
+        currentState = snapshot.state;
+        stateBadge.dataset.state = currentState;
+      }
+      const stateLabel = stateLabels[currentState];
+      const statusText = snapshot.source ? `${snapshot.source.toUpperCase()} · ${stateLabel}` : stateLabel;
+      if (stateBadge.textContent !== statusText) {
+        stateBadge.textContent = statusText;
+      }
+      renderCount("queries", snapshot.queries);
+      renderCount("windows", snapshot.windows);
+      renderCount("alerts", snapshot.alerts);
+      renderResults(snapshot.results);
+      showMessage("session-error", snapshot.error || "");
+      showMessage("connection-error", "");
+      updateControls();
+    }
+
+    async function fetchSnapshot(path, options) {
+      const response = await fetch(path, options);
+      if (response.ok) return response.json();
+
+      const body = await response.json().catch(() => null);
+      const detail = body?.detail;
+      throw new Error(typeof detail === "string" && detail ? detail : `HTTP ${response.status}`);
+    }
+
+    async function pollState() {
+      if (commandInProgress || stateRequest) return;
+
+      const request = new AbortController();
+      stateRequest = request;
+      const timeout = setTimeout(() => request.abort(), 5000);
+      try {
+        const snapshot = await fetchSnapshot("/api/state", { cache: "no-store", signal: request.signal });
+        if (stateRequest === request) renderSnapshot(snapshot);
+      } catch {
+        if (stateRequest === request) {
+          showMessage("connection-error", "Не удалось обновить состояние. Повторяем запрос.");
+        }
+      } finally {
+        clearTimeout(timeout);
+        if (stateRequest === request) stateRequest = null;
+      }
+    }
+
+    async function sendCommand(path, body) {
+      if (commandInProgress) return;
+
+      commandInProgress = true;
+      const previousRequest = stateRequest;
+      stateRequest = null;
+      previousRequest?.abort();
+      updateControls();
+      showMessage("command-error", "");
+      const options = { method: "POST" };
+      if (body) {
+        options.headers = { "Content-Type": "application/json" };
+        options.body = JSON.stringify(body);
+      }
+      try {
+        renderSnapshot(await fetchSnapshot(path, options));
+      } catch (error) {
+        showMessage("command-error", `Команда не выполнена. ${error.message}`);
+      } finally {
+        commandInProgress = false;
+        updateControls();
+        void pollState();
+      }
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!startButton.disabled) void sendCommand("/api/start", { source: source.value });
+    });
+    stopButton.addEventListener("click", () => void sendCommand("/api/stop"));
+    void pollState();
+    setInterval(pollState, 1000);
+  </script>
+</body>
+</html>

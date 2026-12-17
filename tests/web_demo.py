@@ -1,0 +1,64 @@
+"""Локальные сценарии В2 для проверки страницы в браузере."""
+
+from threading import Lock
+
+from backend.api import create_app
+from test_api import empty_snapshot
+
+
+class DemoController:
+    def __init__(self):
+        self._lock = Lock()
+        self._snapshot = empty_snapshot()
+
+    def start(self, source):
+        with self._lock:
+            if self._snapshot["state"] == "running":
+                raise RuntimeError("Сеанс уже запущен.")
+            if source == "live":
+                self._snapshot = {
+                    **empty_snapshot("error", source),
+                    "error": "Интерфейс недоступен.",
+                }
+            else:
+                self._snapshot = {
+                    **empty_snapshot("running", source),
+                    "queries": 7,
+                    "windows": 2,
+                    "alerts": 1,
+                    "results": [
+                        {
+                            "start": 0,
+                            "end": 10,
+                            "client_ip": "192.0.2.10",
+                            "base_domain": "example.test",
+                            "query_count": 4,
+                            "score": 0.499,
+                            "suspicious": False,
+                        },
+                        {
+                            "start": 0,
+                            "end": 10,
+                            "client_ip": "192.0.2.20",
+                            "base_domain": "example.test",
+                            "query_count": 3,
+                            "score": 0.5,
+                            "suspicious": True,
+                        },
+                    ],
+                }
+            return self._snapshot
+
+    def stop(self):
+        with self._lock:
+            if self._snapshot["state"] == "running":
+                self._snapshot = {**self._snapshot, "state": "stopped"}
+            return self._snapshot
+
+    def snapshot(self):
+        with self._lock:
+            return self._snapshot
+
+
+def create_demo_app():
+    return create_app(DemoController())
