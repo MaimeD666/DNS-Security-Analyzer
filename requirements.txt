@@ -1,2 +1,4 @@
 scapy==2.6.1
 tldextract==5.3.0
+-r requirements-web.txt
+-r requirements-model.txt

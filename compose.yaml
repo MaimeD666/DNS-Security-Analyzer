@@ -7,11 +7,12 @@ services:
       dockerfile: infrastructure/Dockerfile
     command: python -m uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1
     environment:
-      DNS_INTERFACE: eth0
+      DNS_INTERFACE: auto
       DNS_SERVER: 172.30.53.53
     networks:
       dns_lab:
         ipv4_address: 172.30.53.10
+      panel: {}
     ports:
       - "127.0.0.1:8000:8000"
     cap_drop:
@@ -43,6 +44,10 @@ services:
     read_only: true
 
 networks:
+  panel:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
   dns_lab:
     driver: bridge
     internal: true

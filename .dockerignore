@@ -8,3 +8,8 @@
 .env.*
 **/*.pcap
 **/*.pcapng
+
+data/raw/
+data/features/
+models/experiments/
+**/*.joblib

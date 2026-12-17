@@ -1,15 +1,6 @@
-"""Точка сборки потока захвата, расчёта признаков, модели и CLI."""
+"""Приложение стенда. Один процесс Uvicorn обслуживает один сеанс."""
 
-import sys
+from backend.api import create_app
+from backend.controller import SessionController
 
-from dns_analyzer.report import parse_args
-
-
-def main() -> int:
-    parse_args()
-    print("Захват и анализ в разработке. План сборки приведён в docs/contract.md.", file=sys.stderr)
-    return 2
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+app = create_app(SessionController())
