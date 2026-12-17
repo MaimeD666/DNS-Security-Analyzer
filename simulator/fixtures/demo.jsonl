@@ -1,0 +1,8 @@
+{"elapsed":1.0,"client_ip":"192.0.2.10","base_domain":"example.test","subdomain":"aa","qtype":1}
+{"elapsed":2.0,"client_ip":"192.0.2.10","base_domain":"example.test","subdomain":"aa","qtype":16}
+{"elapsed":3.0,"client_ip":"192.0.2.10","base_domain":"example.test","subdomain":"bbbb","qtype":1}
+{"elapsed":10.0}
+{"elapsed":11.0,"client_ip":"192.0.2.10","base_domain":"example.test","subdomain":"example001","qtype":1}
+{"elapsed":12.0,"client_ip":"192.0.2.10","base_domain":"example.test","subdomain":"example002","qtype":1}
+{"elapsed":13.0,"client_ip":"192.0.2.10","base_domain":"example.test","subdomain":"example003","qtype":1}
+{"elapsed":20.0}
