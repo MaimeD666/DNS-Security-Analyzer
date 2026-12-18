@@ -1,5 +1,3 @@
-"""Сводка EDA без обучения модели. Запуск из корня проекта через python -m data.eda."""
-
 import csv
 from collections import Counter, defaultdict
 from random import Random
@@ -9,7 +7,6 @@ from data.prepare import FEATURES, OUTPUT
 
 
 def repeated_in_random_split(rows):
-    # Только демонстрация риска. Не использовать такое разделение для оценки модели.
     shuffled = list(rows)
     Random(42).shuffle(shuffled)
     border = int(len(rows) * 0.8)
@@ -33,21 +30,18 @@ def main():
 
     normal, tunnel = by_class['0'], by_class['1']
     total = len(normal) + len(tunnel)
-    print('# Первое исследование GraphTunnel\n')
-    print(f'Размечено {total} окон. Обычных {len(normal)}, с меткой туннелирования '
-          f'{len(tunnel)}. Отдельно изучены {len(by_class[""])} окон wildcard без метки.\n')
-    print('## Распределения\n')
-    print('Три числа в ячейке — нижний квартиль, медиана и верхний квартиль. '
-          'Между первым и третьим значениями находится центральная половина наблюдений.\n')
-    print('| Признак | Обычные | Туннелирование | Wildcard |')
-    print('|---|---:|---:|---:|')
+    print(f'Размечено {total} окон (обычный трафик {len(normal)}, туннелирование {len(tunnel)})')
+    print(f'Без метки (wildcard) {len(by_class[""])}')
+    distribution = '{:<18} {:>24} {:>24} {:>24}'
+    print()
+    print(distribution.format('Q1 / медиана / Q3', 'Обычные', 'Туннелирование', 'Wildcard'))
     for i, key in enumerate(FEATURES):
-        cells = [quartiles([v[i] for v in by_class[k]]) for k in ('0', '1', '')]
-        print('|', key, '|', ' | '.join(cells), '|')
+        cells = [quartiles([v[i] for v in group]) for group in (normal, tunnel, by_class[''])]
+        print(distribution.format(key, *cells))
 
-    print('\n## Что скрывается за медианами\n')
-    print('| Запись | Окон | Разных векторов | С одним запросом | С TXT | Некорректных кадров |')
-    print('|---|---:|---:|---:|---:|---:|')
+    session = '{:<15} {:>6} {:>17} {:>10} {:>7} {:>18}'
+    print()
+    print(session.format('Запись', 'Окон', 'Разных векторов', '1 запрос', 'С TXT', 'Ошибок разбора'))
     with (OUTPUT / 'counts.csv').open() as stream:
         for row in csv.DictReader(stream):
             name = row['session_id']
@@ -55,26 +49,16 @@ def main():
             if len(values) != int(row['windows']) or int(row['frames']) != sum(
                     int(row[k]) for k in ('filtered', 'invalid', 'unfinished', 'used')):
                 raise ValueError(f'Число кадров или окон не сходится для {name}')
-            print(f'| {name} | {len(values)} | {len(set(values))} | '
-                  f'{sum(v[0] == 1 for v in values)} | {sum(v[3] > 0 for v in values)} | '
-                  f'{row["invalid"]} |')
+            single = sum(v[0] == 1 for v in values)
+            txt = sum(v[3] > 0 for v in values)
+            print(session.format(name, len(values), len(set(values)), single, txt, row['invalid']))
 
     top, count = Counter(normal).most_common(1)[0]
-    print('\n## Ограничения выборки\n')
-    print(f'- Один вектор `{top}` встречается {count} раз среди обычных окон '
-          f'({count / len(normal):.2%}). Число разных векторов, общих для двух '
-          f'размеченных классов, равно {len(set(normal) & set(tunnel))}.')
-    print(f'- Если всегда отвечать OK, доля верных ответов составит {len(normal) / total:.2%}, '
-          'а полнота обнаружения будет нулевой.')
-    print(f'- В демонстрационном случайном разбиении строк 80/20 (seed 42) '
-          f'у {repeated_in_random_split(normal + tunnel):.2%} строк меньшей части есть '
-          'точный двойник по четырём признакам в большей. Совпадение признаков возможно '
-          'даже у разных клиентов. Этот опыт не измеряет качество модели.')
-    print('- Начальные фрагменты normal представляют одну запись. Для проверки переноса '
-          'на другую сеть нужны независимые обычные сеансы, в том числе с TXT и '
-          'повторными запросами. Окна wildcard не включены в расчёты по двум классам.')
-    print('- В записях iodine часть имён не декодируется. Статистика учитывает только '
-          'доступные анализатору запросы. Подробный учёт по файлам есть в counts.csv.')
+    print(f'\nСамый частый вектор класса 0   {top}  {count} ({count / len(normal):.2%})')
+    print(f'Общих векторов двух классов    {len(set(normal) & set(tunnel))}')
+    print(f'Accuracy при постоянном OK     {len(normal) / total:.2%}')
+    overlap = repeated_in_random_split(normal + tunnel)
+    print(f'Повторы при разбиении 80/20    {overlap:.2%}')
 
 
 if __name__ == '__main__':
