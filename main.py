@@ -1,5 +1,3 @@
-"""Приложение стенда. Один процесс Uvicorn обслуживает один сеанс."""
-
 from backend.api import create_app
 from backend.controller import SessionController
 

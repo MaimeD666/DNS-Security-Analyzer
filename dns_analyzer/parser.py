@@ -1,5 +1,3 @@
-"""Пассивный источник DNS-событий по docs/contract.md."""
-
 from collections.abc import Iterator
 from math import isfinite
 from time import monotonic
@@ -13,17 +11,6 @@ from .domains import split_domain
 
 
 def _first_question(dns: DNS) -> DNSQR:
-    """Проверить заголовок DNS и получить первый вопрос.
-
-    Args:
-        dns: Слой DNS из принятого UDP-пакета.
-
-    Returns:
-        Первый вопрос с именем в байтах и числовым типом.
-
-    Raises:
-        ValueError: Получен ответ либо повреждён заголовок или вопрос.
-    """
     if dns.qr != 0:
         raise ValueError("Получен ответ DNS")
     questions = dns.qd
@@ -39,18 +26,6 @@ def _first_question(dns: DNS) -> DNSQR:
 
 
 def _receive_packet(socket: SuperSocket, timeout: float) -> Packet | None:
-    """Дождаться пакета с ограничением времени ожидания.
-
-    Args:
-        socket: Открытый сокет захвата Scapy.
-        timeout: Максимальное время ожидания в секундах.
-
-    Returns:
-        Принятый пакет или None, если данных пока нет.
-
-    Raises:
-        OSError: Ожидание или чтение завершилось ошибкой захвата.
-    """
     try:
         ready = socket.select([socket], timeout)
         if not ready:
@@ -61,16 +36,6 @@ def _receive_packet(socket: SuperSocket, timeout: float) -> Packet | None:
 
 
 def parse_packet(packet: Packet | None, elapsed: float) -> Query | None:
-    """Преобразовать поддерживаемый DNS-запрос в событие.
-
-    Args:
-        packet: Принятый пакет Scapy или None при отсутствии данных.
-        elapsed: Секунды по монотонным часам от начала захвата.
-
-    Returns:
-        Query с первым вопросом. Для неподходящих или повреждённых
-        пакетов и некорректного времени возвращается None.
-    """
     if not isinstance(packet, Packet):
         return None
     if not isinstance(elapsed, (int, float)):
@@ -107,21 +72,6 @@ def parse_packet(packet: Packet | None, elapsed: float) -> Query | None:
 
 
 def capture(interface: str) -> Iterator[Query | Tick]:
-    """Читать события до остановки и освободить сокет при закрытии.
-
-    Открытие интерфейса выполняется при первом чтении генератора.
-
-    Args:
-        interface: Имя сетевого интерфейса без нормализации или подмены.
-
-    Yields:
-        Query для принятого вопроса или Tick по секундному таймеру.
-        Время событий отсчитывается от старта монотонными часами.
-
-    Raises:
-        OSError: Некорректное имя интерфейса или ошибка захвата.
-        KeyboardInterrupt: Пользователь прервал ожидание или чтение.
-    """
     if not isinstance(interface, str) or not interface.strip():
         raise OSError("Необходимо непустое имя сетевого интерфейса")
     if "\x00" in interface:

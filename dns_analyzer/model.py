@@ -1,5 +1,3 @@
-"""Локальный MLP 4 → 16 → 8 → 1. Для применения достаточно стандартной библиотеки."""
-
 import json
 import math
 from collections.abc import Callable
@@ -45,7 +43,6 @@ def _read_model(path):
 
 
 def load_scorer() -> Callable[[FeatureVector], float]:
-    """Прочитать и проверить параметры один раз. Ошибки передаются контроллеру."""
     return _load_path(MODEL_PATH)
 
 

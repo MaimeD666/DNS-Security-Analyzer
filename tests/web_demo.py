@@ -1,9 +1,18 @@
-"""Локальные сценарии В2 для проверки страницы в браузере."""
-
 from threading import Lock
 
 from backend.api import create_app
-from test_api import empty_snapshot
+
+
+def empty_snapshot(state="idle", source=None):
+    return {
+        "state": state,
+        "source": source,
+        "error": None,
+        "queries": 0,
+        "windows": 0,
+        "alerts": 0,
+        "results": [],
+    }
 
 
 class DemoController:

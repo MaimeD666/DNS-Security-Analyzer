@@ -1,5 +1,3 @@
-"""Разбиение по целым группам. В train добавлены примеры для локального стенда."""
-
 import csv
 from collections import defaultdict
 from dataclasses import astuple
@@ -18,7 +16,6 @@ GROUPS = {
 
 
 def demo_vectors():
-    """Обычные синтетические окна, в том числе с TXT, для тестовой зоны."""
     for n, names, types in product(range(1, 21), [
             ('',), ('www',), ('mail', 'www', 'api'), ('www', 'static', 'cdn', 'api', 'docs'),
             ('account', 'services'), ('www', 'api', 'assets', 'static', 'images', 'cdn', 'mail', '')],
@@ -28,7 +25,6 @@ def demo_vectors():
 
 
 def background_vectors(seed, size):
-    """Имитировать парные A/AAAA и повторные запросы к обычным сервисам."""
     rng = Random(seed)
     for _ in range(size):
         if rng.random() < 0.5:
@@ -45,7 +41,6 @@ def background_vectors(seed, size):
 
 
 def read_split(part):
-    """Вернуть {запись: (метка, список векторов)}. Исключить wildcard без метки."""
     allowed = GROUPS[part]
     sources = {r['recording']: r for r in manifest() + manifest('extra.csv')
                if r['group_id'] in allowed}

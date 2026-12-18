@@ -1,5 +1,3 @@
-"""Имена DNS для группировки запросов. См. docs/contract.md."""
-
 import re
 
 from tldextract import TLDExtract
@@ -11,17 +9,6 @@ _extract = TLDExtract(
 
 
 def normalize_domain(name: str) -> str:
-    """Проверить имя DNS и привести его к единому виду.
-
-    Args:
-        name: Имя с необязательной завершающей точкой.
-
-    Returns:
-        Имя в нижнем регистре без завершающей точки.
-
-    Raises:
-        ValueError: Передана не строка либо нарушены правила имени DNS.
-    """
     if not isinstance(name, str):
         raise ValueError("Имя DNS должно быть строкой")
     name = name.removesuffix(".")
@@ -38,19 +25,6 @@ def normalize_domain(name: str) -> str:
 
 
 def split_domain(name: str) -> tuple[str, str]:
-    """Выделить базовый домен по встроенному списку суффиксов.
-
-    Args:
-        name: Имя DNS с необязательной завершающей точкой.
-
-    Returns:
-        Пара базового домена и поддомена. Для неизвестной зоны базовым
-        доменом служат последние две метки. Одиночная метка или целый
-        суффикс становятся базовым доменом с пустым поддоменом.
-
-    Raises:
-        ValueError: Имя не соответствует правилам normalize_domain.
-    """
     name = normalize_domain(name)
     domain = _extract(name)
     if domain.suffix:

@@ -1,5 +1,3 @@
-"""Скачать записи GraphTunnel и CTU, сверить Git blob каждого файла."""
-
 import csv
 import hashlib
 from pathlib import Path

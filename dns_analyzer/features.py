@@ -1,5 +1,3 @@
-"""Окна по десять секунд для пар (клиент, базовый домен)."""
-
 from dataclasses import dataclass, field
 
 from .contracts import FeatureVector, Query, Window
@@ -22,7 +20,6 @@ class WindowBuffer:
         self._groups: dict[tuple[int, str, str], _Counts] = {}
 
     def add(self, query: Query) -> None:
-        """Учесть один запрос после advance(query.elapsed)."""
         start = int(query.elapsed // WINDOW_SECONDS) * WINDOW_SECONDS
         key = (start, query.client_ip, query.base_domain)
         counts = self._groups.get(key)
@@ -35,7 +32,6 @@ class WindowBuffer:
         counts.txt += query.qtype == TXT
 
     def advance(self, elapsed: float) -> list[Window]:
-        """Забрать все завершённые непустые окна ровно один раз."""
         closed = sorted(
             key for key in self._groups if key[0] + WINDOW_SECONDS <= elapsed
         )

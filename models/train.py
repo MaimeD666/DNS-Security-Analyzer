@@ -1,5 +1,3 @@
-"""Обучить на train, выбрать регуляризацию на validation и сохранить параметры."""
-
 import json
 from collections import Counter
 from pathlib import Path
@@ -26,18 +24,17 @@ def training_data():
     class_sizes = Counter(label for label, _ in sessions.values())
     vectors, labels, weights = [], [], []
     for label, rows in sessions.values():
-        # Суммарный вес класса 1/2, записи внутри класса равноправны.
+        # Внутри класса все записи имеют одинаковый вес независимо от длины.
         for vector, count in Counter(rows).items():
             vectors.append(vector)
             labels.append(label)
             weights.append(count / (2 * class_sizes[label] * len(rows)))
-    # Добавляем фон весом 18% от исходного общего веса. После добавления
-    # класс 0 весит 0.68 вместо 0.5. Восстанавливаем равенство сумм классов.
     weights = np.array(weights) * len(weights)
     n = len(background)
     x = np.vstack([matrix(vectors), matrix(background)])
     y = np.append(labels, np.zeros(n))
     weights = np.append(weights, np.full(n, weights.sum() * 0.18 / n))
+    # С учётом фона вес класса 0 вырос в (0.5 + 0.18) / 0.5 = 1.36 раза.
     weights[y == 0] /= 1.36
     return x, y, weights
 
@@ -52,7 +49,6 @@ def parameters(net, scaler):
 
 
 def validation_score(classifier, groups):
-    """Каждая запись даёт одинаковый вклад независимо от числа окон."""
     return np.mean([
         np.mean((classifier.predict_proba(x)[:, 1] >= 0.5) == label)
         for label, x in groups
@@ -80,7 +76,6 @@ def train():
             best_score, best = result, net
 
     content = json.dumps(parameters(best, scaler), allow_nan=False, indent=2)
-    # Сначала проверить экспорт. При сбое рабочая модель останется прежней.
     with TemporaryDirectory(dir=MODEL_PATH.parent) as tmp:
         candidate = Path(tmp) / MODEL_PATH.name
         candidate.write_text(content, encoding='utf-8')

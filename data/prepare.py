@@ -1,5 +1,3 @@
-"""Офлайн-подготовка GraphTunnel и CTU по контракту десятисекундных окон."""
-
 import csv
 import re
 import struct
@@ -39,7 +37,6 @@ def question(frame):
     udp = ip.data
     if not isinstance(udp, dpkt.udp.UDP) or udp.dport != 53:
         return None
-    # В заголовке DNS читаем QR и число вопросов. Нужен только первый вопрос.
     flags, count = struct.unpack_from('!HH', udp.data, 2)
     if flags & 0x8000 or not count:
         return None
@@ -56,8 +53,7 @@ def packets(rows):
             if reader.datalink() == dpkt.pcap.DLT_EN10MB:
                 yield from reader
             elif reader.datalink() == dpkt.pcap.DLT_LINUX_SLL:
-                # В SLL v1 поле EtherType начинается со смещения 14.
-                # Для общего разбора заменяем первые 14 байт двумя нулевыми MAC.
+                # Сохраняем EtherType из SLL и подставляем два нулевых MAC для Ethernet.
                 for timestamp, frame in reader:
                     if len(frame) < 16:
                         raise ValueError(f'Неполный заголовок SLL в {path}')
@@ -74,12 +70,10 @@ def summarize(questions):
 
 
 def windows(frames, stats):
-    """Отсчёт от первого кадра. Последнее неполное окно не выдаём."""
     start = end = None
     groups = defaultdict(list)
     for timestamp, frame in frames:
         stats['frames'] += 1
-        # В выбранных записях точность до микросекунд.
         now = round(timestamp * 1_000_000)
         if start is None:
             start = end = now

@@ -1,5 +1,3 @@
-"""Общий ручной пример из docs/contract.md для независимой разработки."""
-
 from dns_analyzer.contracts import FeatureVector, Query, Tick, Verdict, Window
 
 

@@ -56,7 +56,7 @@
     }
 
     .source-control { display: flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; }
-    .source-control[hidden] { display: none; }
+    .source-control[hidden], .generator[hidden] { display: none; }
     .actions { display: flex; gap: 8px; }
 
     button, select {
@@ -100,7 +100,6 @@
     .generator label { display: grid; gap: 4px; font-size: .875rem; font-weight: 600; }
     .generator select { min-height: 38px; font-weight: 400; }
     .generator button { min-height: 38px; }
-    .generator p { flex-basis: 100%; margin: 0; font-size: .85rem; color: #525252; }
     #elapsed { font-size: .875rem; font-variant-numeric: tabular-nums; }
     .results-section { margin-top: 26px; }
 
@@ -225,16 +224,7 @@
           <option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option>
         </select>
       </label>
-      <label>Длительность
-        <select id="duration">
-          <option value="0">До остановки</option>
-          <option value="10">10 секунд</option><option value="20">20 секунд</option>
-          <option value="30">30 секунд</option><option value="60">1 минута</option>
-          <option value="120">2 минуты</option><option value="300">5 минут</option>
-        </select>
-      </label>
       <button id="send-one" type="button" hidden>Отправить запрос</button>
-      <p id="scenario-hint"></p>
     </section>
 
     <p class="message" id="session-error" role="alert" hidden></p>
@@ -281,14 +271,7 @@
     const generator = document.getElementById("generator");
     const scenario = document.getElementById("scenario");
     const rate = document.getElementById("rate");
-    const duration = document.getElementById("duration");
     const sendOne = document.getElementById("send-one");
-    const hints = {
-      normal: "Повторяющиеся A и TXT для example.test.",
-      suspicious: "Имитация признаков туннелирования на тестовых именах без передачи данных.",
-      mixed: "Обычные и подозрительные окна чередуются каждые 10 с. Дайте сеансу хотя бы 20 с.",
-      random: "Каждые 10 с генератор случайно выбирает обычный или подозрительный профиль.",
-    };
     const startButton = document.getElementById("start");
     const stopButton = document.getElementById("stop");
     const stateBadge = document.getElementById("state");
@@ -326,12 +309,9 @@
       startButton.disabled = source.disabled = !currentState || running || commandInProgress;
       stopButton.disabled = !running || commandInProgress;
       generator.hidden = source.value !== "live";
-      duration.disabled = running || commandInProgress;
       scenario.disabled = rate.disabled = commandInProgress;
       sendOne.hidden = rate.value !== "0";
       sendOne.disabled = !running || commandInProgress;
-      document.getElementById("scenario-hint").textContent = hints[scenario.value]
-        + (rate.value === "0" ? " Нажимайте «Отправить запрос» после Start." : " Сценарий и скорость можно менять на ходу.");
     }
 
     function renderCount(id, count) {
@@ -460,11 +440,10 @@
         if (snapshot.traffic) {
           scenario.value = snapshot.traffic.scenario;
           rate.value = String(snapshot.traffic.rate);
-          duration.value = String(snapshot.duration);
         }
       }
       document.getElementById("elapsed").textContent = currentState === "running" && snapshot.traffic
-        ? snapshot.elapsed + (snapshot.duration ? " / " + snapshot.duration : "") + " с" : "";
+        ? snapshot.elapsed + " с" : "";
       const stateLabel = stateLabels[currentState];
       const statusText = snapshot.source ? `${snapshot.source.toUpperCase()} · ${stateLabel}` : stateLabel;
       if (stateBadge.textContent !== statusText) {
@@ -548,10 +527,7 @@
       event.preventDefault();
       if (startButton.disabled) return;
       const body = { source: source.value };
-      if (source.value === "live") {
-        body.traffic = traffic();
-        body.duration = Number(duration.value);
-      }
+      if (source.value === "live") body.traffic = traffic();
       void sendCommand("/api/start", body);
     });
     stopButton.addEventListener("click", () => void sendCommand("/api/stop"));

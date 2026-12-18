@@ -1,5 +1,3 @@
-"""Проверка Python и библиотек захвата без открытия интерфейса."""
-
 import sys
 from importlib.metadata import version
 

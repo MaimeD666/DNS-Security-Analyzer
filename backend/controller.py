@@ -1,5 +1,3 @@
-"""Один сеанс анализа на процесс. HTTP-команды и чтение снимков независимы."""
-
 import os
 from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
@@ -26,13 +24,12 @@ def _live(stop: Event, controls):
         raise RuntimeError("Для LIVE запустите стенд Docker Compose.")
 
     if interface == "auto":
-        # Порядок интерфейсов Docker зависит от версии движка и имён сетей.
         interface, _, gateway = conf.route.route(server)
         if gateway != "0.0.0.0" or interface == "lo":
             raise RuntimeError("CoreDNS недоступен напрямую в сети стенда.")
 
-    # Первое чтение действительно открывает сокет. До него ничего не отправляем.
     with closing(capture(interface)) as packets:
+        # Сокет открывается только при первом next().
         first = next(packets, None)
         if first is None or stop.is_set():
             return
@@ -48,18 +45,18 @@ def _live(stop: Event, controls):
                     yield event
             finally:
                 stop.set()
-                sender.result()  # Передать ошибку генератора владельцу сеанса.
+                sender.result()
 
 
 class SessionController:
     def __init__(self):
-        # Во время join поток анализа должен иметь доступ к снимку.
+        # Во время join() потоку анализа всё ещё нужен _lock.
         self._commands = Lock()
         self._lock = Lock()
         self._worker = None
         self._stop = Event()
         self._results = deque(maxlen=100)
-        self._window_id = 0  # Не переиспользуем идентификаторы при новом Start.
+        self._window_id = 0
         self._reset(None)
 
     def _reset(self, source, traffic=None, duration=0):
@@ -144,7 +141,6 @@ class SessionController:
         try:
             score = load_scorer()
             buffer = WindowBuffer()
-            # advance закрывает прошлое окно до добавления пограничного запроса.
             pending = defaultdict(list)
             stream = _live(self._stop, self._controls) if source == "live" else replay(self._stop)
             with closing(stream):
@@ -154,6 +150,7 @@ class SessionController:
                     elapsed = min(event.elapsed, self._duration) if self._duration else event.elapsed
                     with self._lock:
                         self._elapsed = int(elapsed)
+                    # Запрос на границе относится уже к следующему окну.
                     for window in buffer.advance(elapsed):
                         value = score(window.features)
                         if not isfinite(value) or not 0 <= value <= 1:
@@ -168,7 +165,6 @@ class SessionController:
                         with self._lock:
                             self._queries += 1
         except Exception as exc:
-            # Граница фонового потока. Оператор должен видеть причину сбоя.
             error = str(exc) or type(exc).__name__
         finally:
             self._stop.set()

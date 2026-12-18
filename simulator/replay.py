@@ -1,5 +1,3 @@
-"""Выдача записанных событий в их исходном темпе."""
-
 import json
 import math
 from collections.abc import Iterator
@@ -33,7 +31,6 @@ def _event(line: str) -> Query | Tick:
 
 
 def replay(stop: Event) -> Iterator[Query | Tick]:
-    """Прочитать demo.jsonl по времени записи с прерываемым ожиданием."""
     if stop.is_set():
         return
 
