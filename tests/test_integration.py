@@ -35,7 +35,11 @@ class IntegrationTests(TestCase):
     def start(self, source="replay"):
         response = self.client.post("/api/start", json={"source": source})
         self.assertEqual(response.status_code, 200)
+        extra = {}
+        if source == "live":
+            extra = dict(traffic={"scenario": "normal", "rate": 1}, duration=0, elapsed=0)
         self.assertEqual(response.json(), {
+            **extra,
             "state": "running", "source": source, "error": None,
             "queries": 0, "windows": 0, "alerts": 0, "results": [],
         })
@@ -58,7 +62,8 @@ class IntegrationTests(TestCase):
                 "state": "stopped", "source": "replay", "error": None,
                 "queries": 3, "windows": 1, "alerts": int(alarm),
                 "results": [dict(start=0, end=10, client_ip="192.0.2.10", base_domain="example.test",
-                                 query_count=3, score=score, suspicious=alarm)],
+                                 query_count=3, unique_ratio=2/3, mean_length=8/3, txt_ratio=1/3,
+                                 score=score, suspicious=alarm)],
             })
         empty = self.run_events([], 0.5)
         self.assertEqual(empty["state"], "stopped")
@@ -150,7 +155,7 @@ class IntegrationTests(TestCase):
                     finally:
                         closed.set()
 
-                def generate(server, stop):
+                def generate(server, stop, controls, elapsed):
                     try:
                         started.set()
                         if failure == "Ошибка генератора":
@@ -177,3 +182,38 @@ class IntegrationTests(TestCase):
             self.assertEqual(result["state"], "stopped")
             self.assertEqual((result["queries"], result["windows"], result["alerts"]), (6, 2, 1))
             self.assertEqual([r["suspicious"] for r in result["results"]], [False, True])
+
+    def test_control_validation(self):
+        for body in ({"source": "live", "traffic": {"scenario": "unknown"}},
+                     {"source": "live", "traffic": {"rate": 11}},
+                     {"source": "live", "traffic": {"rate": -1}},
+                     {"source": "live", "duration": 12},
+                     {"source": "replay", "traffic": {"rate": 1}}):
+            self.assertEqual(self.client.post("/api/start", json=body).status_code, 422)
+        self.assertEqual(self.client.post("/api/traffic", json={"rate": 1}).status_code, 409)
+        self.assertEqual(self.client.post("/api/send").status_code, 409)
+
+    def test_live_controls_and_timed_window(self):
+        ready, resume = Event(), Event()
+
+        def live(stop, controls):
+            ready.set()
+            resume.wait(2)
+            yield from EVENTS[:3]
+            yield replace(EVENTS[0], elapsed=10.01)
+
+        with patch("backend.controller._live", live):
+            body = dict(source="live", traffic=dict(scenario="normal", rate=0), duration=10)
+            state = self.client.post("/api/start", json=body).json()
+            self.assertEqual(state["traffic"], body["traffic"])
+            self.assertTrue(ready.wait(1))
+            self.assertEqual(self.client.post("/api/send").status_code, 200)
+            self.assertEqual(self.controller._controls(), ("normal", 0, True))
+            self.assertEqual(self.controller._controls(), ("normal", 0, False))
+            change = dict(scenario="mixed", rate=4)
+            self.assertEqual(self.client.post("/api/traffic", json=change).json()["traffic"], change)
+            self.assertEqual(self.client.post("/api/send").status_code, 409)
+            resume.set()
+            result = finished(self.client)
+            self.assertEqual((result["state"], result["elapsed"]), ("stopped", 10))
+            self.assertEqual((result["queries"], result["windows"]), (3, 1))

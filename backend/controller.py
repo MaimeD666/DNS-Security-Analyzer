@@ -16,10 +16,10 @@ from dns_analyzer.parser import capture
 from simulator.generator import generate
 from simulator.replay import replay
 
-from .api import Snapshot, Source
+from .api import Snapshot, Source, Traffic
 
 
-def _live(stop: Event):
+def _live(stop: Event, controls):
     interface = os.getenv("DNS_INTERFACE")
     server = os.getenv("DNS_SERVER")
     if not interface or not server:
@@ -37,7 +37,7 @@ def _live(stop: Event):
         if first is None or stop.is_set():
             return
         with ThreadPoolExecutor(max_workers=1, thread_name_prefix="dns-generator") as pool:
-            sender = pool.submit(generate, server, stop)
+            sender = pool.submit(generate, server, stop, controls, first.elapsed)
             sender.add_done_callback(lambda _: stop.set())
             try:
                 yield first
@@ -61,7 +61,11 @@ class SessionController:
         self._results = deque(maxlen=100)
         self._reset(None)
 
-    def _reset(self, source):
+    def _reset(self, source, traffic=None, duration=0):
+        self._traffic = traffic or Traffic()
+        self._duration = duration
+        self._elapsed = 0
+        self._single = False
         self._state = "idle" if source is None else "running"
         self._source = source
         self._error = None
@@ -70,13 +74,41 @@ class SessionController:
 
     def snapshot(self) -> Snapshot:
         with self._lock:
-            return dict(
+            result = dict(
                 state=self._state, source=self._source, error=self._error,
                 queries=self._queries, windows=self._windows, alerts=self._alerts,
                 results=[row.copy() for row in self._results],
             )
 
-    def start(self, source: Source) -> Snapshot:
+            if self._source == "live":
+                result.update(traffic=self._traffic.model_dump(), duration=self._duration, elapsed=self._elapsed)
+            return result
+
+    def _require_live(self):
+        if self._state != "running" or self._source != "live" or self._stop.is_set():
+            raise RuntimeError("Сначала запустите LIVE.")
+
+    def configure(self, traffic: Traffic) -> Snapshot:
+        with self._lock:
+            self._require_live()
+            self._traffic = traffic
+            self._single = False
+        return self.snapshot()
+
+    def send_one(self) -> Snapshot:
+        with self._lock:
+            self._require_live()
+            if self._traffic.rate or self._single:
+                raise RuntimeError("Выберите ручной режим и дождитесь отправки.")
+            self._single = True
+        return self.snapshot()
+
+    def _controls(self):
+        with self._lock:
+            single, self._single = self._single, False
+            return self._traffic.scenario, self._traffic.rate, single
+
+    def start(self, source: Source, traffic: Traffic | None = None, duration: int = 0) -> Snapshot:
         with self._commands:
             with self._lock:
                 if self._state == "running":
@@ -85,7 +117,7 @@ class SessionController:
                 self._worker.join()
             self._stop.clear()
             with self._lock:
-                self._reset(source)
+                self._reset(source, traffic, duration)
             initial = self.snapshot()
             self._worker = Thread(target=self._run, args=(source,), name="dns-analysis")
             self._worker.start()
@@ -104,16 +136,21 @@ class SessionController:
         try:
             score = load_scorer()
             buffer = WindowBuffer()
-            stream = _live(self._stop) if source == "live" else replay(self._stop)
+            stream = _live(self._stop, self._controls) if source == "live" else replay(self._stop)
             with closing(stream):
                 for event in stream:
                     if self._stop.is_set():
                         break
-                    for window in buffer.advance(event.elapsed):
+                    elapsed = min(event.elapsed, self._duration) if self._duration else event.elapsed
+                    with self._lock:
+                        self._elapsed = int(elapsed)
+                    for window in buffer.advance(elapsed):
                         value = score(window.features)
                         if not isfinite(value) or not 0 <= value <= 1:
                             raise ValueError("Оценка модели должна быть конечной и лежать в [0, 1].")
                         self._record(Verdict(window, value, value >= 0.5))
+                    if self._duration and elapsed >= self._duration:
+                        break
                     if isinstance(event, Query):
                         buffer.add(event)
                         with self._lock:
@@ -135,5 +172,6 @@ class SessionController:
             self._results.append(dict(
                 start=window.start, end=window.end, client_ip=window.client_ip,
                 base_domain=window.base_domain, query_count=window.features.query_count,
-                score=verdict.score, suspicious=verdict.suspicious,
+                unique_ratio=window.features.unique_ratio, mean_length=window.features.mean_length,
+                txt_ratio=window.features.txt_ratio, score=verdict.score, suspicious=verdict.suspicious,
             ))

@@ -37,6 +37,21 @@ class SimulatorTest(unittest.TestCase):
             self.assertEqual(packet[12:-4], name)
             self.assertEqual(struct.unpack("!2H", packet[-4:]), (qtype, 1))
 
+    def test_mixed_and_manual_controls(self):
+        stop = Mock(spec=Event)
+        stop.is_set.return_value = False
+        stop.wait.side_effect = [False, False, False, True]
+        controls = Mock(side_effect=[("mixed", 2, False), ("mixed", 4, False),
+                                    ("normal", 0, False), ("normal", 0, True)])
+        with patch("simulator.generator.monotonic", side_effect=[0, 1, 11, 12]), \
+                patch("simulator.generator.socket.socket") as socket:
+            generate("172.30.53.53", stop, controls)
+            sent = socket.return_value.__enter__.return_value.sendto.call_args_list
+        self.assertEqual(stop.wait.call_args_list, [call(0.5), call(0.25), call(0.1), call(0.1)])
+        self.assertEqual(len(sent), 3)
+        self.assertEqual([struct.unpack("!H", c.args[0][-4:-2])[0] for c in sent], [1, 16, 1])
+        self.assertTrue(all(c.args[1] == ("172.30.53.53", 53) for c in sent))
+
     def test_live_pre_stopped_does_not_open_socket(self):
         stop = Event()
         stop.set()

@@ -34,7 +34,7 @@
 
 ## 3. Илья → Кирилл. Источники и сценарии
 
-- `simulator/generator.py` предоставляет `generate(server: str, stop: threading.Event) -> None`. Кирилл запускает его в отдельном потоке после открытия захвата. Генератор отправляет обычные запросы о `example.test` и его поддоменах только на переданный IPv4 локального CoreDNS, UDP 53. Между запросами ждёт через `stop.wait(...)`. Ошибку передаёт сборщику через обёртку потока.
+- `simulator/generator.py` предоставляет `generate(server, stop, controls=None, elapsed=0.0) -> None`. Кирилл запускает его в отдельном потоке после открытия захвата. Генератор отправляет тестовые запросы о `example.test` и его поддоменах только на переданный IPv4 локального CoreDNS, UDP 53. Между запросами ждёт через `stop.wait(...)`. Ошибку передаёт сборщику через обёртку потока.
 - `simulator/replay.py` предоставляет `replay(stop: threading.Event) -> Iterator[Query | Tick]`. Запись лежит в `simulator/fixtures/demo.jsonl`. Строка вопроса содержит ровно поля Query, строка времени только elapsed. Время относительно начала записи. Пример заканчивается Tick на границе окна. Ожидание прерывается по Stop. Описание источника и разметка хранятся отдельно.
 - LIVE и REPLAY взаимоисключающие. В LIVE сборщик получает первый Tick или Query до запуска генератора. Остановка проверяется на каждом событии, включая Tick. Кирилл закрывает итератор в finally, выставляет stop и дожидается завершения потоков.
 
@@ -57,7 +57,13 @@
 
 ```json
 {"state":"stopped","source":"replay","error":null,"queries":3,"windows":1,"alerts":1,
- "results":[{"start":0,"end":10,"client_ip":"192.0.2.10","base_domain":"example.test","query_count":3,"score":0.5,"suspicious":true}]}
+ "results":[{"start":0,"end":10,"client_ip":"192.0.2.10","base_domain":"example.test","query_count":3,"unique_ratio":0.6666666666666666,"mean_length":2.6666666666666665,"txt_ratio":0.3333333333333333,"score":0.5,"suspicious":true}]}
 ```
 
 Страница показывает ALERT по suspicious, иначе OK. Оценка отображается с двумя знаками. В results остаются последние 100 решений по порядку выдачи. Счётчики относятся ко всему сеансу. Запрос ровно на секунде 10 и немедленный Stop дают 4 запроса, 1 окно, 1 тревогу. Новый Start обнуляет предыдущий результат.
+
+### Пульт LIVE
+
+`POST /api/start` для LIVE дополнительно принимает `traffic` и `duration` в секундах (0 — до Stop, иначе кратно 10 до 600). Например, `{"source":"live","traffic":{"scenario":"mixed","rate":3},"duration":20}`.
+`POST /api/traffic` принимает `{"scenario":"normal","rate":1}` и меняет профиль и скорость во время LIVE. Допустимы normal, suspicious, mixed, random и 0–10 запросов/с. При нуле `POST /api/send` заказывает один запрос. Для REPLAY настройки недоступны.
+Снимок LIVE дополнен полями traffic, duration, elapsed. В обоих режимах строки содержат также unique_ratio, mean_length и txt_ratio. API сохраняет хронологию, панель выводит последние строки сверху.

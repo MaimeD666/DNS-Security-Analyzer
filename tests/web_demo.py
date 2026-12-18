@@ -11,7 +11,7 @@ class DemoController:
         self._lock = Lock()
         self._snapshot = empty_snapshot()
 
-    def start(self, source):
+    def start(self, source, traffic=None, duration=0):
         with self._lock:
             if self._snapshot["state"] == "running":
                 raise RuntimeError("Сеанс уже запущен.")
@@ -33,6 +33,7 @@ class DemoController:
                             "client_ip": "192.0.2.10",
                             "base_domain": "example.test",
                             "query_count": 4,
+                            "unique_ratio": 0.5, "mean_length": 3.0, "txt_ratio": 0.25,
                             "score": 0.499,
                             "suspicious": False,
                         },
@@ -42,6 +43,7 @@ class DemoController:
                             "client_ip": "192.0.2.20",
                             "base_domain": "example.test",
                             "query_count": 3,
+                            "unique_ratio": 1.0, "mean_length": 10.0, "txt_ratio": 0.0,
                             "score": 0.5,
                             "suspicious": True,
                         },

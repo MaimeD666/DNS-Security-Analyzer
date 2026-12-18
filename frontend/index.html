@@ -77,6 +77,19 @@
     :is(button, select):disabled { border-color: #d3d3d3; background: #f5f5f5; color: #656565; cursor: default; }
     :focus-visible { outline: 2px solid #141414; outline-offset: 3px; }
 
+    .generator {
+      display: flex;
+      align-items: end;
+      flex-wrap: wrap;
+      gap: 12px 18px;
+      padding: 14px 0;
+      border-bottom: 1px solid #d5d5d5;
+    }
+    .generator label { display: grid; gap: 4px; font-size: .875rem; font-weight: 600; }
+    .generator select { min-height: 38px; font-weight: 400; }
+    .generator button { min-height: 38px; }
+    .generator p { flex-basis: 100%; margin: 0; font-size: .85rem; color: #525252; }
+    #elapsed { font-size: .875rem; font-variant-numeric: tabular-nums; }
     .results-section { margin-top: 26px; }
 
     .results-heading, .results-context {
@@ -113,8 +126,8 @@
       border-radius: 6px;
       background: #fff;
     }
-    table { width: 100%; min-width: 680px; border-collapse: collapse; }
-    th, td { padding: 11px 16px; text-align: left; }
+    table { width: 100%; min-width: 920px; border-collapse: collapse; }
+    th, td { padding: 11px 10px; text-align: left; }
     th { background: #f3f3f3; color: #454545; font-size: .8rem; font-weight: 650; }
     td { border-top: 1px solid #ddd; font-size: .9rem; }
     .numerical { text-align: right; white-space: nowrap; }
@@ -126,6 +139,7 @@
       main { width: calc(100% - 32px); margin-block: 24px; }
       .page-header { padding-bottom: 12px; }
       .session-controls { gap: 8px 12px; }
+      .generator label { flex: 1 1 145px; }
       .results-section { margin-top: 20px; }
       th, td { padding-inline: 12px; }
     }
@@ -153,7 +167,36 @@
         <button type="button" id="stop" disabled>Stop</button>
       </div>
       <span class="badge" id="state" role="status">Подключение…</span>
+      <span id="elapsed"></span>
     </form>
+
+    <section class="generator" id="generator" aria-label="Генератор LIVE">
+      <label>Сценарий
+        <select id="scenario">
+          <option value="normal">Обычный</option>
+          <option value="suspicious">Подозрительный</option>
+          <option value="mixed">Смешанный</option>
+          <option value="random">Случайный</option>
+        </select>
+      </label>
+      <label>Запросов в секунду
+        <select id="rate">
+          <option value="0">Вручную</option>
+          <option selected>1</option><option>2</option><option>3</option><option>4</option>
+          <option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option>
+        </select>
+      </label>
+      <label>Длительность
+        <select id="duration">
+          <option value="0">До остановки</option>
+          <option value="10">10 секунд</option><option value="20">20 секунд</option>
+          <option value="30">30 секунд</option><option value="60">1 минута</option>
+          <option value="120">2 минуты</option><option value="300">5 минут</option>
+        </select>
+      </label>
+      <button id="send-one" type="button" hidden>Отправить запрос</button>
+      <p id="scenario-hint"></p>
+    </section>
 
     <p class="message" id="session-error" role="alert" hidden></p>
     <p class="message" id="connection-error" role="alert" hidden></p>
@@ -178,11 +221,14 @@
               <th scope="col">Базовый домен</th>
               <th scope="col">Период (с)</th>
               <th scope="col" class="numerical">Запросы</th>
+              <th scope="col" class="numerical" title="Доля разных поддоменов">Уникальные</th>
+              <th scope="col" class="numerical" title="Средняя длина поддомена в символах">Ср. длина</th>
+              <th scope="col" class="numerical" title="Доля запросов типа TXT">TXT</th>
               <th scope="col" class="numerical" aria-describedby="score-threshold">Оценка</th>
             </tr>
           </thead>
           <tbody id="results">
-            <tr><td class="empty" colspan="6">Ожидаем данные…</td></tr>
+            <tr><td class="empty" colspan="9">Ожидаем данные…</td></tr>
           </tbody>
         </table>
       </div>
@@ -193,6 +239,17 @@
     const form = document.getElementById("controls");
     const sourceControl = document.getElementById("source-control");
     const source = document.getElementById("source");
+    const generator = document.getElementById("generator");
+    const scenario = document.getElementById("scenario");
+    const rate = document.getElementById("rate");
+    const duration = document.getElementById("duration");
+    const sendOne = document.getElementById("send-one");
+    const hints = {
+      normal: "Повторяющиеся A и TXT для example.test.",
+      suspicious: "Имитация признаков туннелирования на тестовых именах без передачи данных.",
+      mixed: "Обычные и подозрительные окна чередуются каждые 10 с. Дайте сеансу хотя бы 20 с.",
+      random: "Каждые 10 с генератор случайно выбирает обычный или подозрительный профиль.",
+    };
     const startButton = document.getElementById("start");
     const stopButton = document.getElementById("stop");
     const stateBadge = document.getElementById("state");
@@ -229,6 +286,13 @@
       sourceControl.hidden = running;
       startButton.disabled = source.disabled = !currentState || running || commandInProgress;
       stopButton.disabled = !running || commandInProgress;
+      generator.hidden = source.value !== "live";
+      duration.disabled = running || commandInProgress;
+      scenario.disabled = rate.disabled = commandInProgress;
+      sendOne.hidden = rate.value !== "0";
+      sendOne.disabled = !running || commandInProgress;
+      document.getElementById("scenario-hint").textContent = hints[scenario.value]
+        + (rate.value === "0" ? " Нажимайте «Отправить запрос» после Start." : " Сценарий и скорость можно менять на ходу.");
     }
 
     function renderCount(id, count) {
@@ -244,13 +308,13 @@
       if (results.length === 0) {
         const row = document.createElement("tr");
         const cell = row.insertCell();
-        cell.colSpan = 6;
+        cell.colSpan = 9;
         cell.className = "empty";
         cell.textContent = "Завершённых окон пока нет.";
         resultsBody.replaceChildren(row);
       } else {
         const rows = document.createDocumentFragment();
-        for (const result of results) {
+        for (const result of [...results].reverse()) {
           const row = document.createElement("tr");
           const badge = document.createElement("span");
           badge.className = result.suspicious ? "badge badge-alert" : "badge";
@@ -266,6 +330,11 @@
           const queries = row.insertCell();
           queries.className = "numerical";
           queries.textContent = result.query_count;
+          for (const [value, percent] of [[result.unique_ratio, true], [result.mean_length, false], [result.txt_ratio, true]]) {
+            const cell = row.insertCell();
+            cell.className = "numerical";
+            cell.textContent = value == null ? "—" : percent ? (100 * value).toFixed(1) + "%" : value.toFixed(2);
+          }
           const score = row.insertCell();
           score.className = "numerical";
           score.textContent = result.score.toFixed(2);
@@ -277,10 +346,21 @@
     }
 
     function renderSnapshot(snapshot) {
+      const firstLoad = currentState === null;
       if (currentState !== snapshot.state) {
         currentState = snapshot.state;
         stateBadge.dataset.state = currentState;
       }
+      if (currentState === "running" || (firstLoad && snapshot.traffic)) {
+        source.value = snapshot.source;
+        if (snapshot.traffic) {
+          scenario.value = snapshot.traffic.scenario;
+          rate.value = String(snapshot.traffic.rate);
+          duration.value = String(snapshot.duration);
+        }
+      }
+      document.getElementById("elapsed").textContent = currentState === "running" && snapshot.traffic
+        ? snapshot.elapsed + (snapshot.duration ? " / " + snapshot.duration : "") + " с" : "";
       const stateLabel = stateLabels[currentState];
       const statusText = snapshot.source ? `${snapshot.source.toUpperCase()} · ${stateLabel}` : stateLabel;
       if (stateBadge.textContent !== statusText) {
@@ -348,9 +428,27 @@
       }
     }
 
+    function traffic() {
+      return { scenario: scenario.value, rate: Number(rate.value) };
+    }
+
+    source.addEventListener("change", updateControls);
+    for (const field of [scenario, rate]) {
+      field.addEventListener("change", () => {
+        updateControls();
+        if (currentState === "running") void sendCommand("/api/traffic", traffic());
+      });
+    }
+    sendOne.addEventListener("click", () => void sendCommand("/api/send"));
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (!startButton.disabled) void sendCommand("/api/start", { source: source.value });
+      if (startButton.disabled) return;
+      const body = { source: source.value };
+      if (source.value === "live") {
+        body.traffic = traffic();
+        body.duration = Number(duration.value);
+      }
+      void sendCommand("/api/start", body);
     });
     stopButton.addEventListener("click", () => void sendCommand("/api/stop"));
     void pollState();
