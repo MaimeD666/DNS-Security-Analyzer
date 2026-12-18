@@ -56,12 +56,12 @@ class IntegrationTests(TestCase):
             return snapshot
 
     def test_threshold_before_rounding_and_empty_restart(self):
-        for score, alarm in [(0.5, True), (0.499, False)]:
+        for window_id, (score, alarm) in enumerate([(0.5, True), (0.499, False)], 1):
             result = self.run_events(EVENTS, score)
             self.assertEqual(result, {
                 "state": "stopped", "source": "replay", "error": None,
                 "queries": 3, "windows": 1, "alerts": int(alarm),
-                "results": [dict(start=0, end=10, client_ip="192.0.2.10", base_domain="example.test",
+                "results": [dict(window_id=window_id, start=0, end=10, client_ip="192.0.2.10", base_domain="example.test",
                                  query_count=3, unique_ratio=2/3, mean_length=8/3, txt_ratio=1/3,
                                  score=score, suspicious=alarm)],
             })
@@ -99,6 +99,27 @@ class IntegrationTests(TestCase):
         result = self.run_events([*events, Tick(1010)], 0.5)
         self.assertEqual((result["queries"], result["windows"], result["alerts"]), (101, 101, 101))
         self.assertEqual([row["start"] for row in result["results"]], list(range(10, 1010, 10)))
+        self.assertEqual(self.client.get("/api/windows/1/queries").status_code, 404)
+        self.assertEqual(len(self.client.get("/api/windows/2/queries").json()), 1)
+
+    def test_details_by_client_domain_and_window(self):
+        first = EVENTS[0]
+        events = [first, replace(first, client_ip="192.0.2.20"),
+                  replace(first, base_domain="other.test"), *EVENTS[1:3],
+                  replace(first, elapsed=10.0, subdomain=""), Tick(20)]
+        result = self.run_events(events, 0.5)
+        self.assertEqual(len(result["results"]), 4)
+        self.client.post("/api/stop")
+        for row in result["results"]:
+            path = f"/api/windows/{row['window_id']}/queries"
+            response = self.client.get(path)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            expected = [vars(q) for q in events[:-1] if row["start"] <= q.elapsed < row["end"]
+                        and q.client_ip == row["client_ip"] and q.base_domain == row["base_domain"]]
+            self.assertEqual(response.json(), expected)
+            self.assertEqual(len(expected), row["query_count"])
+        self.run_events(events, 0.5)
+        self.assertEqual(self.client.get(path).status_code, 404)
 
     def test_invalid_scores_and_restart(self):
         for value in (float("nan"), -1, 1.1, float("inf")):

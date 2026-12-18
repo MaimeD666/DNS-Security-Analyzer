@@ -10,6 +10,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from dns_analyzer.contracts import Query
+
 
 INDEX_HTML = Path(__file__).resolve().parents[1] / "frontend" / "index.html"
 Source = Literal["live", "replay"]
@@ -32,6 +34,8 @@ class Controller(Protocol):
     def stop(self) -> Snapshot: ...
 
     def snapshot(self) -> Snapshot: ...
+
+    def window_queries(self, window_id: int) -> list[Query] | None: ...
 
 
 class StartRequest(BaseModel):
@@ -90,6 +94,14 @@ def create_app(controller: Controller) -> FastAPI:
     @app.post("/api/stop")
     def stop() -> Snapshot:
         return controller.stop()
+
+    @app.get("/api/windows/{window_id}/queries")
+    def window_queries(window_id: int, response: Response) -> list[Query]:
+        response.headers["Cache-Control"] = "no-store"
+        queries = controller.window_queries(window_id)
+        if queries is None:
+            raise HTTPException(404, detail="Окно больше недоступно.")
+        return queries
 
     @app.get("/api/state")
     def state(response: Response) -> Snapshot:

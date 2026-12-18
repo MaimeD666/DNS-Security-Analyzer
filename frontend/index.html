@@ -69,12 +69,24 @@
       font: inherit;
     }
 
-    select { min-width: 106px; }
+    select {
+      appearance: none;
+      min-width: 106px;
+      padding-right: 38px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23333' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-size: 12px 8px;
+      background-position: right 14px center;
+      cursor: pointer;
+    }
+    @media (forced-colors: active) {
+      select { appearance: auto; background-image: none; }
+    }
     button { min-width: 70px; cursor: pointer; font-weight: 650; }
     #start:not(:disabled) { border-color: #141414; background: #141414; color: #fff; }
     #start:not(:disabled):hover { background: #383838; }
     #stop:not(:disabled):hover { background: #eee; }
-    :is(button, select):disabled { border-color: #d3d3d3; background: #f5f5f5; color: #656565; cursor: default; }
+    :is(button, select):disabled { border-color: #d3d3d3; background-color: #f5f5f5; color: #656565; cursor: default; }
     :focus-visible { outline: 2px solid #141414; outline-offset: 3px; }
 
     .generator {
@@ -133,6 +145,33 @@
     .numerical { text-align: right; white-space: nowrap; }
     td.technical { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
     td.domain { min-width: 138px; }
+    .window { cursor: pointer; }
+    .window:hover, .window:has([aria-expanded="true"]) { background: #f6f6f6; }
+    .window > td:first-child { padding-block: 4px; }
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 4px 6px;
+      min-height: 36px;
+      border: 0;
+      background: transparent;
+    }
+    .toggle::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border: solid currentColor;
+      border-width: 0 1.5px 1.5px 0;
+      transform: rotate(-45deg);
+    }
+    .toggle[aria-expanded="true"]::before { transform: rotate(45deg) translate(-1px, -1px); }
+    .details > td { padding: 10px 24px 16px; background: #f6f6f6; }
+    .questions { max-height: 280px; overflow: auto; border: 1px solid #ddd; background: white; }
+    .questions table { min-width: 0; }
+    .questions th { position: sticky; top: 0; background: #eee; }
+    .questions th, .questions td { padding: 7px 12px; font-size: .82rem; }
+    .questions .name { width: 44%; }
     .empty { color: #555; text-align: center; padding-block: 36px; }
 
     @media (max-width: 640px) {
@@ -301,6 +340,69 @@
       document.getElementById(id).textContent = `${countFormat.format(count)} ${noun}`;
     }
 
+    const queryTypes = { 1: "A", 2: "NS", 5: "CNAME", 12: "PTR", 15: "MX", 16: "TXT", 28: "AAAA", 33: "SRV", 65: "HTTPS" };
+
+    async function loadQueries(cell, id) {
+      cell.textContent = "Загружаем запросы…";
+      try {
+        const queries = await fetchSnapshot(`/api/windows/${id}/queries`, { cache: "no-store" });
+        const scroll = document.createElement("div");
+        scroll.className = "questions";
+        scroll.tabIndex = 0;
+        const table = document.createElement("table");
+        table.setAttribute("aria-label", "Запросы выбранного окна");
+        const header = table.createTHead().insertRow();
+        for (const title of ["Время, с", "IP клиента", "DNS-запрос", "Тип", "Длина поддомена"]) {
+          const th = document.createElement("th");
+          th.scope = "col";
+          th.textContent = title;
+          header.append(th);
+        }
+        const body = table.createTBody();
+        for (const q of queries) {
+          const row = body.insertRow();
+          const name = q.subdomain ? q.subdomain + "." + q.base_domain : q.base_domain;
+          for (const value of [q.elapsed.toFixed(3), q.client_ip, name, queryTypes[q.qtype] ?? "TYPE" + q.qtype, q.subdomain.length]) {
+            const field = row.insertCell();
+            field.className = "technical";
+            field.textContent = value;
+          }
+          row.cells[2].classList.add("name");
+        }
+        scroll.append(table);
+        cell.replaceChildren(scroll);
+      } catch (error) {
+        cell.textContent = "Не удалось получить запросы. " + error.message;
+      }
+    }
+
+    function addWindowToggle(row, badge, result) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "toggle";
+      button.append(badge);
+      button.title = "Показать или скрыть DNS-запросы";
+      button.setAttribute("aria-label", `${badge.textContent} · DNS-запросы ${result.base_domain}, ${result.start}–${result.end} с`);
+      const id = "queries-" + result.window_id;
+      const details = document.getElementById(id) ?? document.createElement("tr");
+      details.id = id;
+      details.className = "details";
+      if (!details.cells.length) {
+        details.hidden = true;
+        details.insertCell().colSpan = 9;
+      }
+      button.setAttribute("aria-controls", id);
+      button.setAttribute("aria-expanded", String(!details.hidden));
+      row.className = "window";
+      row.insertCell().append(button);
+      row.addEventListener("click", () => {
+        details.hidden = !details.hidden;
+        button.setAttribute("aria-expanded", String(!details.hidden));
+        if (!details.hidden) void loadQueries(details.cells[0], result.window_id);
+      });
+      return details;
+    }
+
     function renderResults(results) {
       const signature = JSON.stringify(results);
       if (renderedResults === signature) return;
@@ -319,7 +421,8 @@
           const badge = document.createElement("span");
           badge.className = result.suspicious ? "badge badge-alert" : "badge";
           badge.textContent = result.suspicious ? "ALERT" : "OK";
-          row.insertCell().append(badge);
+          const details = result.window_id == null ? null : addWindowToggle(row, badge, result);
+          if (!details) row.insertCell().append(badge);
           const ip = row.insertCell();
           ip.className = "technical";
           ip.textContent = result.client_ip;
@@ -339,6 +442,7 @@
           score.className = "numerical";
           score.textContent = result.score.toFixed(2);
           rows.append(row);
+          if (details) rows.append(details);
         }
         resultsBody.replaceChildren(rows);
       }

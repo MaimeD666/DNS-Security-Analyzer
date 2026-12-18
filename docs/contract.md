@@ -57,7 +57,7 @@
 
 ```json
 {"state":"stopped","source":"replay","error":null,"queries":3,"windows":1,"alerts":1,
- "results":[{"start":0,"end":10,"client_ip":"192.0.2.10","base_domain":"example.test","query_count":3,"unique_ratio":0.6666666666666666,"mean_length":2.6666666666666665,"txt_ratio":0.3333333333333333,"score":0.5,"suspicious":true}]}
+ "results":[{"window_id":1,"start":0,"end":10,"client_ip":"192.0.2.10","base_domain":"example.test","query_count":3,"unique_ratio":0.6666666666666666,"mean_length":2.6666666666666665,"txt_ratio":0.3333333333333333,"score":0.5,"suspicious":true}]}
 ```
 
 Страница показывает ALERT по suspicious, иначе OK. Оценка отображается с двумя знаками. В results остаются последние 100 решений по порядку выдачи. Счётчики относятся ко всему сеансу. Запрос ровно на секунде 10 и немедленный Stop дают 4 запроса, 1 окно, 1 тревогу. Новый Start обнуляет предыдущий результат.
@@ -67,3 +67,7 @@
 `POST /api/start` для LIVE дополнительно принимает `traffic` и `duration` в секундах (0 — до Stop, иначе кратно 10 до 600). Например, `{"source":"live","traffic":{"scenario":"mixed","rate":3},"duration":20}`.
 `POST /api/traffic` принимает `{"scenario":"normal","rate":1}` и меняет профиль и скорость во время LIVE. Допустимы normal, suspicious, mixed, random и 0–10 запросов/с. При нуле `POST /api/send` заказывает один запрос. Для REPLAY настройки недоступны.
 Снимок LIVE дополнен полями traffic, duration, elapsed. В обоих режимах строки содержат также unique_ratio, mean_length и txt_ratio. API сохраняет хронологию, панель выводит последние строки сверху.
+
+### Подробности окна
+
+Каждая строка имеет `window_id`. При раскрытии панель запрашивает `GET /api/windows/{window_id}/queries`. Ответ содержит список Query по времени поступления. Для удалённого окна возвращается HTTP 404. Контроллер хранит события только в памяти вместе с последними 100 решениями, при новом Start история очищается.

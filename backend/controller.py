@@ -1,7 +1,7 @@
 """Один сеанс анализа на процесс. HTTP-команды и чтение снимков независимы."""
 
 import os
-from collections import deque
+from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from math import isfinite
@@ -59,6 +59,7 @@ class SessionController:
         self._worker = None
         self._stop = Event()
         self._results = deque(maxlen=100)
+        self._window_id = 0  # Не переиспользуем идентификаторы при новом Start.
         self._reset(None)
 
     def _reset(self, source, traffic=None, duration=0):
@@ -77,12 +78,19 @@ class SessionController:
             result = dict(
                 state=self._state, source=self._source, error=self._error,
                 queries=self._queries, windows=self._windows, alerts=self._alerts,
-                results=[row.copy() for row in self._results],
+                results=[row.copy() for row, _ in self._results],
             )
 
             if self._source == "live":
                 result.update(traffic=self._traffic.model_dump(), duration=self._duration, elapsed=self._elapsed)
             return result
+
+    def window_queries(self, window_id: int) -> list[Query] | None:
+        with self._lock:
+            for row, queries in self._results:
+                if row["window_id"] == window_id:
+                    return queries.copy()
+        return None
 
     def _require_live(self):
         if self._state != "running" or self._source != "live" or self._stop.is_set():
@@ -136,6 +144,8 @@ class SessionController:
         try:
             score = load_scorer()
             buffer = WindowBuffer()
+            # advance закрывает прошлое окно до добавления пограничного запроса.
+            pending = defaultdict(list)
             stream = _live(self._stop, self._controls) if source == "live" else replay(self._stop)
             with closing(stream):
                 for event in stream:
@@ -148,11 +158,13 @@ class SessionController:
                         value = score(window.features)
                         if not isfinite(value) or not 0 <= value <= 1:
                             raise ValueError("Оценка модели должна быть конечной и лежать в [0, 1].")
-                        self._record(Verdict(window, value, value >= 0.5))
+                        queries = pending.pop((window.client_ip, window.base_domain))
+                        self._record(Verdict(window, value, value >= 0.5), queries)
                     if self._duration and elapsed >= self._duration:
                         break
                     if isinstance(event, Query):
                         buffer.add(event)
+                        pending[event.client_ip, event.base_domain].append(event)
                         with self._lock:
                             self._queries += 1
         except Exception as exc:
@@ -164,14 +176,17 @@ class SessionController:
                 self._error = error
                 self._state = "error" if error else "stopped"
 
-    def _record(self, verdict: Verdict):
+    def _record(self, verdict: Verdict, queries: list[Query]):
         window = verdict.window
         with self._lock:
             self._windows += 1
             self._alerts += int(verdict.suspicious)
-            self._results.append(dict(
+            self._window_id += 1
+            row = dict(
+                window_id=self._window_id,
                 start=window.start, end=window.end, client_ip=window.client_ip,
                 base_domain=window.base_domain, query_count=window.features.query_count,
                 unique_ratio=window.features.unique_ratio, mean_length=window.features.mean_length,
                 txt_ratio=window.features.txt_ratio, score=verdict.score, suspicious=verdict.suspicious,
-            ))
+            )
+            self._results.append((row, queries))
